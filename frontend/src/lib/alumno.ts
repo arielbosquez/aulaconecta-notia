@@ -87,6 +87,74 @@ export async function enviarAviso(evaluacion: string, tipo: TipoAviso): Promise<
   await pedir('/api/alumno/solicitudes', { metodo: 'POST', cuerpo: { evaluacion, tipo } });
 }
 
+// --- La prueba en curso (sección 7.2) ----------------------------------------------
+
+export interface AlternativaParaAlumno {
+  id: string;
+  letra: string;
+  texto: string;
+}
+
+/** La pregunta en curso tal como la entrega el servidor. En NotIA `texto` es siempre `null`. */
+export interface PreguntaEnCurso {
+  ref: string;
+  numero: number;
+  total: number;
+  tiempo_total_ms: number;
+  restante_ms: number;
+  alternativas: AlternativaParaAlumno[];
+  audio_url: string | null;
+  imagen_url: string | null;
+  texto: string | null;
+}
+
+export type EstadoIntento = 'EN_CURSO' | 'FINALIZADO' | 'EXPIRADO';
+
+export interface EstadoDelIntento {
+  estado: EstadoIntento;
+  modalidad: Modalidad;
+  ronda: number;
+  voz: string | null;
+  pregunta: PreguntaEnCurso | null;
+  resumen?: { respondidas: number; total: number };
+}
+
+const rutaIntento = (intento: string, accion: string) =>
+  `/api/alumno/intentos/${encodeURIComponent(intento)}/${accion}`;
+
+/** La pregunta que corresponde ahora según la hora del servidor (o el resumen, si terminó). */
+export function pedirActual(intento: string): Promise<EstadoDelIntento> {
+  return pedir<EstadoDelIntento>(rutaIntento(intento, 'actual'));
+}
+
+export function responder(
+  intento: string,
+  ref: string,
+  alternativa: string,
+): Promise<EstadoDelIntento> {
+  return pedir<EstadoDelIntento>(rutaIntento(intento, 'responder'), {
+    metodo: 'POST',
+    cuerpo: { ref, alternativa_id: alternativa },
+  });
+}
+
+export function pasar(intento: string, ref: string): Promise<EstadoDelIntento> {
+  return pedir<EstadoDelIntento>(rutaIntento(intento, 'pasar'), {
+    metodo: 'POST',
+    cuerpo: { ref },
+  });
+}
+
+/** Otra voz para el resto de la prueba; el tiempo de la pregunta no se reinicia. */
+export async function cambiarVoz(intento: string, voz: string): Promise<void> {
+  await pedir(rutaIntento(intento, 'voz'), { metodo: 'PATCH', cuerpo: { voz } });
+}
+
+/** Avisa que el alumno volvió a escuchar la pregunta (el servidor solo lo cuenta). */
+export async function contarRepeticion(ref: string): Promise<void> {
+  await pedir(`/api/alumno/respuestas/${encodeURIComponent(ref)}/repeticion`, { metodo: 'POST' });
+}
+
 export const RUTAS_ALUMNO = {
   pruebas: '/alumno/',
   preparar: (evaluacion: string) => `/alumno/preparar/?e=${encodeURIComponent(evaluacion)}`,
