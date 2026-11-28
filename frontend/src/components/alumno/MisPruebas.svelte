@@ -83,6 +83,10 @@
                 <a class="ir" href={RUTAS_ALUMNO.prueba(prueba.intento)}>
                   Continuar<span class="visualmente-oculto"> {prueba.titulo}</span>
                 </a>
+              {:else if prueba.estado === 'TERMINADA' && prueba.intento}
+                <a href={RUTAS_ALUMNO.fin(prueba.intento)}>
+                  Ver resumen<span class="visualmente-oculto"> de {prueba.titulo}</span>
+                </a>
               {/if}
             </div>
           </li>

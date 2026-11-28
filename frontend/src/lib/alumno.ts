@@ -182,6 +182,23 @@ export async function enviarEventos(
   }
 }
 
+// --- Notas publicadas -----------------------------------------------------------------
+
+/** Una nota que el docente ya publicó. La nota y el porcentaje llegan como texto exacto ("6.5"). */
+export interface ResultadoPublicado {
+  evaluacion: { id: string; titulo: string; asignatura: string };
+  nota: string | null;
+  porcentaje: string | null;
+  publicado_en: string;
+}
+
+export async function listarResultados(): Promise<ResultadoPublicado[]> {
+  const { resultados } = await pedir<{ resultados: ResultadoPublicado[] }>(
+    '/api/alumno/resultados',
+  );
+  return resultados;
+}
+
 export const RUTAS_ALUMNO = {
   pruebas: '/alumno/',
   preparar: (evaluacion: string) => `/alumno/preparar/?e=${encodeURIComponent(evaluacion)}`,

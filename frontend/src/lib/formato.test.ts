@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { duracionEnPalabras, fechaYHora, minutosYSegundos } from './formato';
+import { duracionEnPalabras, fechaYHora, minutosYSegundos, nota, porcentaje } from './formato';
 
 describe('minutosYSegundos', () => {
   it('muestra minutos y segundos con dos cifras', () => {
@@ -31,5 +31,22 @@ describe('fechaYHora', () => {
 
   it('devuelve un texto vacío con una fecha inválida', () => {
     expect(fechaYHora('no-es-fecha')).toBe('');
+  });
+});
+
+describe('nota', () => {
+  it('usa coma decimal y no inventa una nota que no hay', () => {
+    expect(nota('6.5')).toBe('6,5');
+    expect(nota('4.0')).toBe('4,0');
+    expect(nota(null)).toBe('Sin nota');
+  });
+});
+
+describe('porcentaje', () => {
+  it('muestra el porcentaje con coma y sin decimales de más', () => {
+    expect(porcentaje('85.00')).toBe('85 %');
+    expect(porcentaje('59.50')).toBe('59,5 %');
+    expect(porcentaje(null)).toBe('');
+    expect(porcentaje('no-es-numero')).toBe('');
   });
 });

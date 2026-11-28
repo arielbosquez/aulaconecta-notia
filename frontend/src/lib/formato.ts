@@ -48,3 +48,15 @@ export function duracionEnPalabras(milisegundos: number): string {
   if (segundos || !minutos) partes.push(`${segundos} ${segundos === 1 ? 'segundo' : 'segundos'}`);
   return partes.join(' y ');
 }
+
+/** La nota que llega como texto exacto ("6.5"), con coma decimal: "6,5". */
+export function nota(valor: string | null): string {
+  return valor ? valor.replace('.', ',') : 'Sin nota';
+}
+
+/** "85.00" → "85 %"; "59.5" → "59,5 %". */
+export function porcentaje(valor: string | null): string {
+  const numero = Number(valor ?? Number.NaN);
+  if (valor === null || !Number.isFinite(numero)) return '';
+  return `${new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 }).format(numero)} %`;
+}

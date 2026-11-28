@@ -1,0 +1,8 @@
+---
+import Resultados from '../../components/alumno/Resultados.svelte';
+import Alumno from '../../layouts/Alumno.astro';
+---
+
+<Alumno titulo="Mis notas">
+  <Resultados client:load />
+</Alumno>
