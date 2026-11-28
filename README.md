@@ -108,6 +108,18 @@ pre-commit install
 
 Desde ese momento, cada `git commit` pasa por `ruff`, `gitleaks` (búsqueda de secretos) y la revisión de fin de línea. La primera vez tarda unos minutos porque descarga las herramientas.
 
+### 8. Cargar los datos de demostración
+
+Con la base migrada, desde `backend/` y con el entorno virtual activado:
+
+```powershell
+python manage.py cargar_demo
+```
+
+Crea, con datos ficticios, un administrador, dos docentes, el curso "2° Medio Demo" con diez alumnos (con el consentimiento del apoderado registrado) y la evaluación publicada "Prueba de demostración: ciencias", de 5 preguntas y abierta por 7 días. Nueve alumnos la rinden en NotIA y `alumno10.demo@…` en modalidad normal. Los audios se generan con el proveedor de `PROVEEDOR_VOZ`: con `prueba` son silencio; con `azure`, las voces reales.
+
+Las contraseñas temporales aparecen **una sola vez** en la terminal y no quedan guardadas en ninguna parte: cópialas en ese momento. Al ingresar, cada persona crea su propia contraseña, y docentes y administración activan el 2FA. El comando solo funciona con la configuración de desarrollo y, si los datos ya existen, no hace nada.
+
 ## Base de datos local
 
 PostgreSQL corre en Docker solo para desarrollo. Las contraseñas están en `backend/.env` (copia de `backend/.env.example`, nunca se sube al repositorio), por eso todos los comandos llevan `--env-file`. Desde la raíz del repositorio:
