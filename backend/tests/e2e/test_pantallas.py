@@ -23,7 +23,7 @@ CLAVE = "Ferrocarril-Azul-77"
 NUEVA = "Glaciar-Naranjo-58"
 GENERICO = "Correo o contraseña incorrectos, o la cuenta está bloqueada temporalmente."
 
-PROTEGIDAS = ["/", "/cambiar-clave/", "/seguridad/2fa/"]
+PROTEGIDAS = ["/", "/cambiar-clave/", "/seguridad/2fa/", "/alumno/"]
 
 
 def _admin():
@@ -94,7 +94,8 @@ def test_el_aviso_de_privacidad_es_publico(pagina, servidor):
 def test_login_de_alumno_y_cierre_de_sesion(pagina, servidor):
     _alumno()
     _ingresar(pagina, servidor, "alumno.demo@aulaconecta.cl")
-    pagina.wait_for_url(f"{servidor}/")
+    # El inicio del alumno es la lista de sus pruebas.
+    pagina.wait_for_url(f"{servidor}/alumno/")
     expect(pagina.get_by_role("heading", name="Hola, Alumno Demo")).to_be_visible()
     # El JavaScript no ve los tokens: solo la cookie CSRF es legible.
     cookies_visibles = pagina.evaluate("document.cookie")
@@ -249,5 +250,5 @@ def test_cambio_de_contrasena_temporal_del_alumno_con_errores(pagina, servidor):
 
     pagina.get_by_label("Repite la contraseña nueva").fill(NUEVA)
     pagina.get_by_role("button", name="Guardar contraseña").click()
-    pagina.wait_for_url(f"{servidor}/")
+    pagina.wait_for_url(f"{servidor}/alumno/")
     expect(pagina.get_by_role("heading", name="Hola, Alumno Demo")).to_be_visible()

@@ -15,10 +15,11 @@ export interface Yo {
   pendientes: { cambiar_password: boolean; enrolar_mfa: boolean };
 }
 
-export type Pagina = 'inicio' | 'cambiar-clave' | 'activar-2fa';
+export type Pagina = 'inicio' | 'alumno' | 'cambiar-clave' | 'activar-2fa';
 
 const RUTAS = new Map<Pagina, string>([
   ['inicio', '/'],
+  ['alumno', '/alumno/'],
   ['cambiar-clave', '/cambiar-clave/'],
   ['activar-2fa', '/seguridad/2fa/'],
 ]);
@@ -42,12 +43,13 @@ export async function obtenerSesion(): Promise<Yo | null> {
 
 /**
  * La página que le toca a la persona según lo que tenga pendiente: primero
- * cambiar la contraseña temporal, después activar el 2FA y al final el inicio.
+ * cambiar la contraseña temporal, después activar el 2FA y al final el inicio
+ * de su rol (los alumnos, la lista de sus pruebas).
  */
 export function paginaQueCorresponde(yo: Yo): Pagina {
   if (yo.pendientes.cambiar_password) return 'cambiar-clave';
   if (yo.pendientes.enrolar_mfa) return 'activar-2fa';
-  return 'inicio';
+  return yo.rol === 'ALUMNO' ? 'alumno' : 'inicio';
 }
 
 export function rutaDe(pagina: Pagina): string {
