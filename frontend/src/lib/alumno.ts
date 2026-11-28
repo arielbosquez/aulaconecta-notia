@@ -5,7 +5,7 @@
 // En la modalidad NotIA la API nunca entrega el texto de la pregunta ni cuál
 // alternativa es la correcta, así que el navegador no tiene cómo mostrarlos.
 
-import { pedir } from './api';
+import { pedir, pedirArchivo } from './api';
 
 export type Modalidad = 'NOTIA' | 'NORMAL';
 
@@ -38,6 +38,53 @@ export function parametroUuid(nombre: string): string | null {
 export async function listarPruebas(): Promise<PruebaAsignada[]> {
   const { resultados } = await pedir<{ resultados: PruebaAsignada[] }>('/api/alumno/evaluaciones');
   return resultados;
+}
+
+// --- Voces y preparación (CU-07 y CU-08) ---------------------------------------
+
+export interface Voz {
+  id: string;
+  nombre: string;
+  muestra_url: string;
+}
+
+export interface Voces {
+  voces: Voz[];
+  voz_preferida: string | null;
+}
+
+export function listarVoces(): Promise<Voces> {
+  return pedir<Voces>('/api/alumno/voces');
+}
+
+// Las muestras dicen siempre la misma frase fija: se descargan una vez por página.
+const muestras = new Map<string, Promise<Blob>>();
+
+/** El audio de muestra de una voz. Si la descarga falla, el próximo intento la repite. */
+export function muestraDeVoz(voz: Voz): Promise<Blob> {
+  let muestra = muestras.get(voz.id);
+  if (!muestra) {
+    muestra = pedirArchivo(voz.muestra_url);
+    muestras.set(voz.id, muestra);
+    muestra.catch(() => muestras.delete(voz.id));
+  }
+  return muestra;
+}
+
+/** Crea el intento. En NotIA la voz es obligatoria; en la modalidad normal no se envía. */
+export async function iniciarPrueba(evaluacion: string, voz: string | null): Promise<string> {
+  const { intento } = await pedir<{ intento: string }>(
+    `/api/alumno/evaluaciones/${encodeURIComponent(evaluacion)}/iniciar`,
+    { metodo: 'POST', cuerpo: voz ? { voz } : {} },
+  );
+  return intento;
+}
+
+/** Los dos avisos posibles: un tipo fijo, nunca un texto escrito por el alumno. */
+export type TipoAviso = 'NINGUNA_VOZ_SIRVE' | 'NECESITO_OTRA_MODALIDAD';
+
+export async function enviarAviso(evaluacion: string, tipo: TipoAviso): Promise<void> {
+  await pedir('/api/alumno/solicitudes', { metodo: 'POST', cuerpo: { evaluacion, tipo } });
 }
 
 export const RUTAS_ALUMNO = {

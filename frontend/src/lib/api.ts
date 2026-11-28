@@ -131,18 +131,21 @@ export function renovarSesion(): Promise<boolean> {
   return renovacionEnCurso;
 }
 
+/** Envía la petición y, si el token de acceso venció, la repite una vez tras renovar. */
+async function enviarConRenovacion(ruta: string, opciones: Opciones): Promise<Response> {
+  const respuesta = await enviar(ruta, opciones);
+  if (respuesta.status === 401 && !SIN_RENOVACION.has(ruta) && (await renovarSesion())) {
+    return enviar(ruta, opciones);
+  }
+  return respuesta;
+}
+
 /**
  * Llama a la API y devuelve el cuerpo JSON (o `undefined` si la respuesta no
  * trae cuerpo). Ante cualquier error lanza un ErrorApi.
  */
 export async function pedir<T = unknown>(ruta: string, opciones: Opciones = {}): Promise<T> {
-  let respuesta = await enviar(ruta, opciones);
-
-  if (respuesta.status === 401 && !SIN_RENOVACION.has(ruta)) {
-    if (await renovarSesion()) {
-      respuesta = await enviar(ruta, opciones);
-    }
-  }
+  const respuesta = await enviarConRenovacion(ruta, opciones);
 
   if (!respuesta.ok) throw await errorDe(respuesta);
   if (respuesta.status === 204) return undefined as T;
@@ -150,6 +153,21 @@ export async function pedir<T = unknown>(ruta: string, opciones: Opciones = {}):
     return (await respuesta.json()) as T;
   } catch {
     throw new ErrorApi(respuesta.status, 'error_inesperado', MENSAJE_INESPERADO);
+  }
+}
+
+/**
+ * Descarga un archivo privado de la API (un audio o una imagen) como Blob,
+ * para mostrarlo con un objectURL. El servidor lo entrega con
+ * `Cache-Control: no-store`, así que cada descarga pasa por sus permisos.
+ */
+export async function pedirArchivo(ruta: string): Promise<Blob> {
+  const respuesta = await enviarConRenovacion(ruta, {});
+  if (!respuesta.ok) throw await errorDe(respuesta);
+  try {
+    return await respuesta.blob();
+  } catch {
+    throw new ErrorApi(0, 'sin_conexion', MENSAJE_SIN_CONEXION);
   }
 }
 
