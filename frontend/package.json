@@ -13,6 +13,7 @@
     "preview": "astro preview",
     "lint": "eslint . --max-warnings 0",
     "check": "astro check",
+    "test": "vitest run",
     "test:scripts": "node --test \"scripts/**/*.test.mjs\""
   },
   "dependencies": {
@@ -32,6 +33,7 @@
     "eslint-plugin-svelte": "3.24.1",
     "globals": "17.14.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.73.0"
+    "typescript-eslint": "8.73.0",
+    "vitest": "5.1.0"
   }
 }

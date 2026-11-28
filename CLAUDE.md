@@ -83,6 +83,7 @@ npm ci
 npm run dev
 npm run build
 npm run lint
+npm test
 npx --no-install audit-ci --config audit-ci.jsonc
 ```
 

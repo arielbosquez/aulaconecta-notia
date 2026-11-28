@@ -27,12 +27,14 @@
   } from '../../lib/alumno';
   import { ErrorApi, mensajeDe, pedirArchivo } from '../../lib/api';
   import { Reproductor } from '../../lib/audio';
+  import { SINCRONIZAR_CADA_MS } from '../../lib/reloj';
   import { exigirSesion, irA, RUTA_INGRESAR, type Yo } from '../../lib/sesion';
   import Aviso from '../base/Aviso.svelte';
   import Boton from '../base/Boton.svelte';
   import Marca from '../base/Marca.svelte';
   import Alternativas from './Alternativas.svelte';
   import Ondas from './Ondas.svelte';
+  import Temporizador from './Temporizador.svelte';
 
   type Fase = 'cargando' | 'entrada' | 'rindiendo' | 'sin_intento';
 
@@ -63,6 +65,7 @@
   let reproductor: Reproductor | null = null;
   let refActual: string | null = null;
   let reintento: ReturnType<typeof setTimeout> | undefined;
+  let sincronizacion: ReturnType<typeof setInterval> | undefined;
 
   const pregunta = $derived(estado?.pregunta ?? null);
   const esNotia = $derived(estado?.modalidad === 'NOTIA');
@@ -85,6 +88,7 @@
 
   onDestroy(() => {
     clearTimeout(reintento);
+    clearInterval(sincronizacion);
     reproductor?.liberar();
     liberarImagen();
   });
@@ -102,6 +106,18 @@
     error = '';
     await actualizar();
     ocupado = false;
+    // Aunque el alumno no haga nada, cada 10 segundos se le pregunta al
+    // servidor: si a la pregunta se le acabó el tiempo, el servidor presenta
+    // la siguiente y la pantalla la muestra.
+    clearInterval(sincronizacion);
+    sincronizacion = setInterval(() => {
+      if (!ocupado && !sinConexion) void actualizar();
+    }, SINCRONIZAR_CADA_MS);
+  }
+
+  /** La cuenta local llegó a cero: el servidor dice qué sigue. */
+  function alAgotarse(): void {
+    if (!ocupado && !sinConexion) void actualizar();
   }
 
   // --- Lo que dice el servidor -------------------------------------------------------
@@ -131,6 +147,7 @@
   }
 
   function terminar(): void {
+    clearInterval(sincronizacion);
     reproductor?.liberar();
     liberarImagen();
     if (intento) irA(RUTAS_ALUMNO.fin(intento));
@@ -352,6 +369,7 @@
           </select>
         </label>
       {/if}
+      <Temporizador servidor={pregunta} {alAgotarse} />
     </header>
 
     {#if sinConexion}

@@ -17,3 +17,22 @@ export function fechaYHora(iso: string): string {
   const fecha = new Date(iso);
   return Number.isNaN(fecha.getTime()) ? '' : FECHA_Y_HORA.format(fecha);
 }
+
+/** Milisegundos como "m:ss", redondeando hacia arriba: muestra 0:01 hasta que de verdad se acaba. */
+export function minutosYSegundos(milisegundos: number): string {
+  const total = Math.max(0, Math.ceil(milisegundos / 1000));
+  const minutos = Math.floor(total / 60);
+  const segundos = total % 60;
+  return `${minutos}:${String(segundos).padStart(2, '0')}`;
+}
+
+/** Una duración en palabras, para el lector de pantalla: "1 minuto y 5 segundos". */
+export function duracionEnPalabras(milisegundos: number): string {
+  const total = Math.max(0, Math.ceil(milisegundos / 1000));
+  const minutos = Math.floor(total / 60);
+  const segundos = total % 60;
+  const partes: string[] = [];
+  if (minutos) partes.push(`${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}`);
+  if (segundos || !minutos) partes.push(`${segundos} ${segundos === 1 ? 'segundo' : 'segundos'}`);
+  return partes.join(' y ');
+}

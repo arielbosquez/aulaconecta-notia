@@ -146,6 +146,7 @@ pip-audit --require-hashes --disable-pip -r requirements/dev.txt
 # Frontend (desde frontend/)
 npm run lint
 npm run check
+npm test
 npm run test:scripts
 npm run build
 npm audit --audit-level=high
@@ -160,7 +161,7 @@ Cada pull request y cada push a `main` ejecutan `.github/workflows/ci.yml`, con 
 | Trabajo | Qué revisa |
 | --- | --- |
 | Backend | Instalación con hashes, `ruff`, `bandit`, `pip-audit`, `backend/db/roles.sql` y migraciones contra PostgreSQL, `pytest` con cobertura mínima y `manage.py check --deploy` con la configuración de producción |
-| Frontend | `npm ci`, `npm audit`, ESLint, `astro check`, pruebas del script de hashes de CSP y build |
+| Frontend | `npm ci`, `npm audit`, ESLint, `astro check`, pruebas de `src/lib` con Vitest, pruebas del script de hashes de CSP y build |
 | Secretos | `gitleaks` sobre todo el historial del repositorio |
 
 Si un trabajo falla, el PR no se puede integrar. El CI no usa secretos: su base de datos es temporal y sus contraseñas son valores de prueba escritos en el propio workflow.
