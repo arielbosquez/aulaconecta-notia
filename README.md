@@ -154,6 +154,9 @@ pytest --cov
 ruff check .
 bandit -r apps -ll
 pip-audit --require-hashes --disable-pip -r requirements/dev.txt
+# Pantallas en un navegador real (Playwright), contra el backend real:
+# antes, npm run build en frontend/ y una sola vez python -m playwright install chromium
+pytest -m e2e
 
 # Frontend (desde frontend/)
 npm run lint
