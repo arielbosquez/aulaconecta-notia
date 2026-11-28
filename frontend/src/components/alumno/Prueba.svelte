@@ -15,6 +15,7 @@
   import {
     cambiarVoz,
     contarRepeticion,
+    enviarEventos,
     listarVoces,
     parametroUuid,
     pasar,
@@ -27,12 +28,14 @@
   } from '../../lib/alumno';
   import { ErrorApi, mensajeDe, pedirArchivo } from '../../lib/api';
   import { Reproductor } from '../../lib/audio';
+  import { RegistroIntegridad } from '../../lib/integridad';
   import { SINCRONIZAR_CADA_MS } from '../../lib/reloj';
   import { exigirSesion, irA, RUTA_INGRESAR, type Yo } from '../../lib/sesion';
   import Aviso from '../base/Aviso.svelte';
   import Boton from '../base/Boton.svelte';
   import Marca from '../base/Marca.svelte';
   import Alternativas from './Alternativas.svelte';
+  import MarcaDeAgua from './MarcaDeAgua.svelte';
   import Ondas from './Ondas.svelte';
   import Temporizador from './Temporizador.svelte';
 
@@ -60,12 +63,15 @@
   let cargandoAudio = $state(false);
   let imagenUrl: string | null = $state(null);
   let encabezado: HTMLHeadingElement | undefined = $state();
+  let fueraDePantallaCompleta = $state(false);
 
   let intento: string | null = null;
   let reproductor: Reproductor | null = null;
   let refActual: string | null = null;
   let reintento: ReturnType<typeof setTimeout> | undefined;
   let sincronizacion: ReturnType<typeof setInterval> | undefined;
+  let registro: RegistroIntegridad | null = null;
+  let estuvoEnPantallaCompleta = false;
 
   const pregunta = $derived(estado?.pregunta ?? null);
   const esNotia = $derived(estado?.modalidad === 'NOTIA');
@@ -87,6 +93,7 @@
   });
 
   onDestroy(() => {
+    void registro?.detener();
     clearTimeout(reintento);
     clearInterval(sincronizacion);
     reproductor?.liberar();
@@ -115,6 +122,17 @@
     }, SINCRONIZAR_CADA_MS);
   }
 
+  // Salir de pantalla completa queda registrado (lib/integridad.ts); aquí solo
+  // se ofrece volver a ella, que el navegador permite únicamente con un clic.
+  function revisarPantallaCompleta(): void {
+    if (document.fullscreenElement) estuvoEnPantallaCompleta = true;
+    fueraDePantallaCompleta = estuvoEnPantallaCompleta && !document.fullscreenElement;
+  }
+
+  function volverAPantallaCompleta(): void {
+    document.documentElement.requestFullscreen().catch(() => undefined);
+  }
+
   /** La cuenta local llegó a cero: el servidor dice qué sigue. */
   function alAgotarse(): void {
     if (!ocupado && !sinConexion) void actualizar();
@@ -126,6 +144,7 @@
     if (!intento) return;
     try {
       aplicar(await pedirActual(intento));
+      if (sinConexion) registro?.registrar({ tipo: 'RECONEXION' });
       sinConexion = false;
     } catch (fallo) {
       await manejarFallo(fallo, false);
@@ -140,13 +159,23 @@
     estado = nuevo;
     voz = nuevo.voz ?? '';
     fase = 'rindiendo';
+    iniciarRegistro();
     if (nuevo.pregunta.ref !== refActual) {
       refActual = nuevo.pregunta.ref;
       void presentar(nuevo.pregunta);
     }
   }
 
+  /** Desde que se presenta la primera pregunta se registran los eventos de integridad. */
+  function iniciarRegistro(): void {
+    const id = intento;
+    if (registro || !id) return;
+    registro = new RegistroIntegridad((lote, alOcultarse) => enviarEventos(id, lote, alOcultarse));
+    registro.iniciar();
+  }
+
   function terminar(): void {
+    void registro?.detener();
     clearInterval(sincronizacion);
     reproductor?.liberar();
     liberarImagen();
@@ -275,6 +304,8 @@
     ocupado = true;
     error = '';
     aviso = '';
+    // Lo pendiente sale junto con la acción, por si es la última pregunta.
+    void registro?.enviarPendientes(false);
     try {
       aplicar(await accion());
     } catch (fallo) {
@@ -334,6 +365,11 @@
 </script>
 
 <svelte:window onkeydown={teclado} />
+<svelte:document onfullscreenchange={revisarPantallaCompleta} />
+
+{#if yo && (fase === 'entrada' || fase === 'rindiendo')}
+  <MarcaDeAgua nombre={yo.nombre} />
+{/if}
 
 {#if fase === 'entrada'}
   <main class="entrada">
@@ -371,6 +407,15 @@
       {/if}
       <Temporizador servidor={pregunta} {alAgotarse} />
     </header>
+
+    {#if fueraDePantallaCompleta}
+      <div class="pantalla-completa" role="status">
+        <p>Saliste de la pantalla completa. Quedó registrado para tu docente.</p>
+        <Boton variante="secundario" onclick={volverAPantallaCompleta}>
+          Volver a pantalla completa
+        </Boton>
+      </div>
+    {/if}
 
     {#if sinConexion}
       <p class="conexion" role="status">
@@ -448,10 +493,23 @@
     font-size: 1.125rem;
   }
 
+  /* Sin selección de texto dentro de la prueba: solo disuasión (sección 14.3). */
   .prueba {
     display: flex;
     flex-direction: column;
     min-height: 100vh;
+    user-select: none;
+  }
+
+  .pantalla-completa {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    padding: 0.75rem 2rem;
+    background: var(--senal-suave);
+    font-weight: 700;
   }
 
   .barra {

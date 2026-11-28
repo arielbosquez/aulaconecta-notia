@@ -60,6 +60,10 @@ export class ErrorApi extends Error {
 interface Opciones {
   metodo?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   cuerpo?: unknown;
+  // La petición sigue aunque la página se oculte o se cierre (fetch con
+  // keepalive). Reemplaza a navigator.sendBeacon, que no puede enviar la
+  // cabecera X-CSRFToken que la API exige en todo POST.
+  mantener?: boolean;
 }
 
 function leerCookie(nombre: string): string | undefined {
@@ -79,7 +83,10 @@ async function asegurarCsrf(): Promise<string> {
   return nueva;
 }
 
-async function enviar(ruta: string, { metodo = 'GET', cuerpo }: Opciones): Promise<Response> {
+async function enviar(
+  ruta: string,
+  { metodo = 'GET', cuerpo, mantener = false }: Opciones,
+): Promise<Response> {
   const cabeceras: Record<string, string> = { Accept: 'application/json' };
   if (cuerpo !== undefined) cabeceras['Content-Type'] = 'application/json';
   if (!METODOS_SEGUROS.has(metodo)) cabeceras['X-CSRFToken'] = await asegurarCsrf();
@@ -91,6 +98,7 @@ async function enviar(ruta: string, { metodo = 'GET', cuerpo }: Opciones): Promi
       redirect: 'error',
       headers: cabeceras,
       body: cuerpo === undefined ? null : JSON.stringify(cuerpo),
+      keepalive: mantener,
     });
   } catch {
     throw new ErrorApi(0, 'sin_conexion', MENSAJE_SIN_CONEXION);

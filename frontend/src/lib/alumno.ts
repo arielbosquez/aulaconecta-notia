@@ -5,7 +5,8 @@
 // En la modalidad NotIA la API nunca entrega el texto de la pregunta ni cuál
 // alternativa es la correcta, así que el navegador no tiene cómo mostrarlos.
 
-import { pedir, pedirArchivo } from './api';
+import { ErrorApi, pedir, pedirArchivo } from './api';
+import type { Evento, ResultadoEnvio } from './integridad';
 
 export type Modalidad = 'NOTIA' | 'NORMAL';
 
@@ -153,6 +154,32 @@ export async function cambiarVoz(intento: string, voz: string): Promise<void> {
 /** Avisa que el alumno volvió a escuchar la pregunta (el servidor solo lo cuenta). */
 export async function contarRepeticion(ref: string): Promise<void> {
   await pedir(`/api/alumno/respuestas/${encodeURIComponent(ref)}/repeticion`, { metodo: 'POST' });
+}
+
+/**
+ * Envía un lote de eventos de integridad (sección 7.5) y traduce la respuesta
+ * para el registro: reintentar sin conexión, dejar de enviar si la prueba
+ * terminó y descartar el lote ante cualquier otro rechazo (por ejemplo, 429).
+ */
+export async function enviarEventos(
+  intento: string,
+  eventos: Evento[],
+  alOcultarse: boolean,
+): Promise<ResultadoEnvio> {
+  try {
+    await pedir(rutaIntento(intento, 'eventos'), {
+      metodo: 'POST',
+      cuerpo: { eventos },
+      mantener: alOcultarse,
+    });
+    return 'registrado';
+  } catch (fallo) {
+    if (fallo instanceof ErrorApi) {
+      if (fallo.codigo === 'sin_conexion') return 'reintentar';
+      if (fallo.codigo === 'intento_terminado' || fallo.estado === 404) return 'terminado';
+    }
+    return 'descartar';
+  }
 }
 
 export const RUTAS_ALUMNO = {

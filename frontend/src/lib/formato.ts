@@ -12,6 +12,18 @@ const FECHA_Y_HORA = new Intl.DateTimeFormat('es-CL', {
   timeZone: ZONA,
 });
 
+const HORA = new Intl.DateTimeFormat('es-CL', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: ZONA,
+});
+
+/** "18:05". */
+export function hora(fecha: Date): string {
+  return HORA.format(fecha);
+}
+
 /** "lunes, 30 de noviembre, 18:00" (reloj de 24 horas, como en el colegio). */
 export function fechaYHora(iso: string): string {
   const fecha = new Date(iso);
