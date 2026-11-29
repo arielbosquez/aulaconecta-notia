@@ -108,6 +108,18 @@ pre-commit install
 
 Desde ese momento, cada `git commit` pasa por `ruff`, `gitleaks` (búsqueda de secretos) y la revisión de fin de línea. La primera vez tarda unos minutos porque descarga las herramientas.
 
+### 8. Cargar los datos de demostración
+
+Con la base migrada, desde `backend/` y con el entorno virtual activado:
+
+```powershell
+python manage.py cargar_demo
+```
+
+Crea, con datos ficticios, un administrador, dos docentes, el curso "2° Medio Demo" con diez alumnos (con el consentimiento del apoderado registrado) y la evaluación publicada "Prueba de demostración: ciencias", de 5 preguntas y abierta por 7 días. Nueve alumnos la rinden en NotIA y `alumno10.demo@…` en modalidad normal. Los audios se generan con el proveedor de `PROVEEDOR_VOZ`: con `prueba` son silencio; con `azure`, las voces reales.
+
+Las contraseñas temporales aparecen **una sola vez** en la terminal y no quedan guardadas en ninguna parte: cópialas en ese momento. Al ingresar, cada persona crea su propia contraseña, y docentes y administración activan el 2FA. El comando solo funciona con la configuración de desarrollo y, si los datos ya existen, no hace nada.
+
 ## Base de datos local
 
 PostgreSQL corre en Docker solo para desarrollo. Las contraseñas están en `backend/.env` (copia de `backend/.env.example`, nunca se sube al repositorio), por eso todos los comandos llevan `--env-file`. Desde la raíz del repositorio:
@@ -142,10 +154,14 @@ pytest --cov
 ruff check .
 bandit -r apps -ll
 pip-audit --require-hashes --disable-pip -r requirements/dev.txt
+# Pantallas en un navegador real (Playwright), contra el backend real:
+# antes, npm run build en frontend/ y una sola vez python -m playwright install chromium
+pytest -m e2e
 
 # Frontend (desde frontend/)
 npm run lint
 npm run check
+npm test
 npm run test:scripts
 npm run build
 npm audit --audit-level=high
@@ -160,7 +176,7 @@ Cada pull request y cada push a `main` ejecutan `.github/workflows/ci.yml`, con 
 | Trabajo | Qué revisa |
 | --- | --- |
 | Backend | Instalación con hashes, `ruff`, `bandit`, `pip-audit`, `backend/db/roles.sql` y migraciones contra PostgreSQL, `pytest` con cobertura mínima y `manage.py check --deploy` con la configuración de producción |
-| Frontend | `npm ci`, `npm audit`, ESLint, `astro check`, pruebas del script de hashes de CSP y build |
+| Frontend | `npm ci`, `npm audit`, ESLint, `astro check`, pruebas de `src/lib` con Vitest, pruebas del script de hashes de CSP y build |
 | Secretos | `gitleaks` sobre todo el historial del repositorio |
 
 Si un trabajo falla, el PR no se puede integrar. El CI no usa secretos: su base de datos es temporal y sus contraseñas son valores de prueba escritos en el propio workflow.

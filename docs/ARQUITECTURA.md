@@ -308,7 +308,7 @@ Lo que el pseudocódigo deja abierto se resolvió así, en `apps/rendicion/motor
 - **Límite exacto.** Los 60 eventos por minuto se cuentan por intento en la propia tabla, con la fila del intento bloqueada: un lote que haría pasar el límite se rechaza completo con 429 (`demasiados_eventos`), aunque lleguen varios lotes a la vez. No depende de la caché.
 - **Lo decide el servidor.** El navegador solo envía `tipo` (de la lista cerrada) y `duracion_ms` opcional. La hora (`registrado_en`) y la pregunta asociada (la que está en curso) las pone el servidor. Con el intento terminado se responde 409 `intento_terminado`.
 - **Avisos sin texto.** `POST alumno/solicitudes` recibe solo `evaluacion` y `tipo`; cualquier otro campo se rechaza. Repetir un aviso que sigue pendiente devuelve el mismo (200), y la base impide dos pendientes iguales (`solicitud_pendiente_unica`).
-- **Pendiente para las pantallas (PR 2.6).** La sección 14.3 propone `navigator.sendBeacon` al ocultarse la página, pero `sendBeacon` no puede enviar la cabecera `X-CSRFToken` y la API exige CSRF en todo POST (RS-05). La alternativa es `fetch` con `keepalive: true`, que sí la envía.
+- **Envío al ocultarse la página (resuelto en el PR 2.6).** La sección 14.3 proponía `navigator.sendBeacon`, pero `sendBeacon` no puede enviar la cabecera `X-CSRFToken` y la API exige CSRF en todo POST (RS-05). Las pantallas usan `fetch` con `keepalive: true`, que sí la envía y sobrevive al cierre de la página (sección 14.5).
 
 ---
 
@@ -524,7 +524,7 @@ Prefijo `/api/`. JSON con nombres en `snake_case`. Errores con forma `{"codigo":
 - **Temporizador visible** con número y barra o anillo que se vacía; no depende solo del color. Cuenta hacia atrás localmente desde `restante_ms` y se resincroniza con el servidor en cada acción y cada 10 segundos. Si el servidor dice que se acabó, manda el servidor.
 - Audio: se descarga como blob con `fetch` y se reproduce con un `objectURL` que se revoca al cambiar de pregunta.
 - **Marca de agua** en mosaico diagonal con el nombre del alumno y la hora, con baja opacidad, sobre toda la pantalla, sin bloquear clics (`pointer-events: none`).
-- Se pide pantalla completa al empezar (con el clic del alumno). `src/lib/integridad.ts` escucha `visibilitychange`, `blur`/`focus`, `fullscreenchange`, `copy`, `cut`, `paste`, `contextmenu` y la tecla `PrintScreen`; agrupa los eventos y los envía al servidor (con `navigator.sendBeacon` al ocultarse la página). Se bloquean la selección de texto y el menú contextual dentro de la prueba, pero solo como disuasión.
+- Se pide pantalla completa al empezar (con el clic del alumno). `src/lib/integridad.ts` escucha `visibilitychange`, `blur`/`focus`, `fullscreenchange`, `copy`, `cut`, `paste`, `contextmenu` y la tecla `PrintScreen`; agrupa los eventos y los envía al servidor (al ocultarse o cerrarse la página, de inmediato con `fetch` y `keepalive: true`, que sí lleva la cabecera `X-CSRFToken`; ver 7.5). Se bloquean la selección de texto y el menú contextual dentro de la prueba, pero solo como disuasión.
 - Si se pierde la conexión, se muestra un aviso y se reintenta; al volver, se pide `actual` y se continúa.
 - Botones "Ninguna voz me acomoda" y "Necesito otra modalidad" (CU-08) en la pantalla de preparación.
 
@@ -535,6 +535,20 @@ Prefijo `/api/`. JSON con nombres en `snake_case`. Errores con forma `{"codigo":
 - Pensado para escritorio (1.366 × 768 o más); no es obligatorio en celulares, pero no debe romperse.
 
 ---
+
+### 14.5 Precisiones de la implementación (PR 2.6)
+
+Lo que la sección 14.3 deja abierto se resolvió así, en `frontend/src/components/alumno/` y `frontend/src/lib/`:
+
+- **Entrar a la prueba.** "Empezar la prueba" (en `/alumno/preparar`) solo crea el intento. La primera pregunta, y con ella su tiempo, se presenta al pulsar "Entrar a la prueba" en `/alumno/prueba`: ese clic pide la pantalla completa y permite reproducir el audio sin otro clic. Al recargar o volver, aparece la misma pantalla de entrada; el tiempo de la pregunta en curso siguió corriendo en el servidor.
+- **Audio.** Se descarga como Blob y suena solo al presentarse la pregunta. "Escuchar de nuevo" lo repite desde el comienzo y solo esas repeticiones se informan a `repeticion` (la primera vez no cuenta). Al cambiar de pregunta o de voz se revoca el objectURL anterior.
+- **Teclado.** Las alternativas son botones de opción nativos (flechas, Tab y Espacio funcionan como siempre). Las teclas 1 a 6 o A a F eligen una desde cualquier parte de la pantalla y le pasan el foco; Enter confirma la elegida. Sobre un botón, Enter pulsa ese botón y no responde.
+- **Temporizador.** Reloj monótono (`performance.now`), no la hora del sistema. Se resincroniza con cada respuesta del servidor y cada 10 segundos (`actual`), y al llegar a cero en el navegador pide `actual` en vez de decidir. Se marca urgente, con el texto "Últimos segundos", en los últimos 10 segundos o en el último tercio si la pregunta es más corta (una de 10 segundos no es urgente entera). El lector de pantalla oye el tiempo al llegar la pregunta y al cruzar 1 minuto, 30 y 10 segundos.
+- **Eventos de integridad** (`lib/integridad.ts`). Se envían en lotes cada 5 segundos, de a lo más 20, y el navegador se limita a 50 por minuto para quedar bajo los 60 del servidor. Al ocultarse la página o en `pagehide`, lo pendiente sale de inmediato con `keepalive`. Sin conexión, el lote vuelve a la cola; con un 429 se descarta; con la prueba terminada (409 o 404) se deja de escuchar. Al volver la conexión se registra `RECONEXION`. La duración de una ausencia se mide con el reloj monótono y viaja solo como `duracion_ms`.
+- **Pantalla completa.** Si el alumno sale, queda registrado y aparece un botón para volver a ella (el navegador solo lo permite con un clic).
+- **Marca de agua.** Un SVG con un patrón en diagonal, sin atributos `style` (la CSP no los permite), con el nombre que entrega `auth/yo` y la hora del navegador, que se actualiza cada 30 segundos. Es solo una marca visible: no decide nada.
+- **Fin.** `/alumno/fin` muestra solo cuántas preguntas respondió el alumno, igual que `actual` con el intento terminado; la nota se ve en `/alumno/resultados` cuando el docente la publica.
+- **Pruebas.** La lógica de `src/lib` (reloj, eventos y formatos) se prueba con Vitest, sin navegador. El flujo completo se prueba con Playwright contra el backend real (`backend/tests/e2e/test_rendicion.py`).
 
 ## 15. Pruebas y calidad
 
@@ -610,4 +624,4 @@ Agrega también `dependabot.yml` (pip, npm y GitHub Actions, semanal), `pull_req
 - `README.md`: ya existe en el repositorio; se amplía, no se reemplaza. Debe explicar qué es NotIA, arquitectura en una imagen o diagrama Mermaid, requisitos previos, cómo levantar todo en Windows con Docker Desktop paso a paso, variables de entorno, comandos de pruebas y análisis, cómo cargar los datos de demostración y flujo de ramas y PR con AB#.
 - `SECURITY.md`: versiones soportadas, cómo reportar vulnerabilidades, tiempos de respuesta y procedimiento ante brechas.
 - `docs/ARQUITECTURA.md` (este documento), `docs/TRAZABILIDAD.md`, `docs/PRIVACIDAD.md` y `docs/diagramas/` con el diagrama de clases y el de arquitectura en Mermaid, actualizados con el modelo real.
-- Comando `python manage.py cargar_demo` que crea, con datos ficticios, un administrador, dos docentes, un curso, diez alumnos con consentimiento registrado (uno con modalidad NORMAL), una evaluación publicada de 5 preguntas con audios (con el proveedor configurado) y muestra en la consola las contraseñas temporales una sola vez. Solo funciona con la configuración de desarrollo.
+- Comando `python manage.py cargar_demo` que crea, con datos ficticios, un administrador, dos docentes, un curso, diez alumnos con consentimiento registrado (uno con modalidad NORMAL), una evaluación publicada de 5 preguntas con audios (con el proveedor configurado) y muestra en la consola las contraseñas temporales una sola vez. Solo funciona con la configuración de desarrollo. Implementado en el PR 2.6 (`apps/core/management/commands/cargar_demo.py`): todo se carga en una transacción, así que si el proveedor de voz falla no queda nada a medias ni se muestran contraseñas; del proveedor muestra solo su nombre, y si los datos ya existen no hace nada.

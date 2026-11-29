@@ -70,6 +70,8 @@ pip install -r requirements/dev.txt
 $env:DB_ROL = 'owner'; python manage.py migrate; Remove-Item Env:DB_ROL
 # La aplicación corre con el rol de privilegios mínimos (notia_app)
 python manage.py runserver
+# Datos ficticios de demostración (solo en desarrollo; muestra las contraseñas una vez)
+python manage.py cargar_demo
 pytest
 # Pantallas en el navegador (Playwright): primero npm run build en frontend/
 # y una vez python -m playwright install chromium
@@ -83,6 +85,7 @@ npm ci
 npm run dev
 npm run build
 npm run lint
+npm test
 npx --no-install audit-ci --config audit-ci.jsonc
 ```
 

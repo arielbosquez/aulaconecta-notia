@@ -1,0 +1,24 @@
+---
+// Pantallas del alumno fuera de la prueba (mis pruebas, preparar, fin y
+// notas). La barra superior y el contenido los dibuja la isla de cada página,
+// porque dependen de la sesión que consulta al cargar.
+import Base from './Base.astro';
+
+interface Props {
+  titulo: string;
+}
+
+const { titulo } = Astro.props;
+---
+
+<Base titulo={titulo}>
+  <div class="alumno">
+    <slot />
+  </div>
+</Base>
+
+<style>
+  .alumno {
+    min-height: 100vh;
+  }
+</style>

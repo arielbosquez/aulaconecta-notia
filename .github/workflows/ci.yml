@@ -163,6 +163,9 @@ jobs:
       - name: Pruebas del script de hashes de CSP
         run: npm run test:scripts
 
+      - name: Pruebas de src/lib con Vitest
+        run: npm test
+
       - name: Build de Astro y cálculo de los hashes de CSP
         run: npm run build
 
