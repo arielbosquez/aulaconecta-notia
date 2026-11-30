@@ -123,3 +123,131 @@ export function guardarAsignaciones(
     cuerpo: { asignaciones: cambios },
   });
 }
+
+// --- Alertas e intentos (CU-12 y CU-14) -----------------------------------------
+
+export const EVENTOS = new Map<string, string>([
+  ['SALIO_DE_PESTANA', 'Salió de la pestaña'],
+  ['VOLVIO_A_PESTANA', 'Volvió a la pestaña'],
+  ['PERDIO_FOCO', 'La ventana perdió el foco'],
+  ['RECUPERO_FOCO', 'La ventana recuperó el foco'],
+  ['SALIO_DE_PANTALLA_COMPLETA', 'Salió de pantalla completa'],
+  ['INTENTO_COPIAR', 'Intentó copiar'],
+  ['INTENTO_CORTAR', 'Intentó cortar'],
+  ['INTENTO_PEGAR', 'Intentó pegar'],
+  ['CLIC_DERECHO', 'Clic derecho'],
+  ['TECLA_IMPRIMIR_PANTALLA', 'Tecla Imprimir Pantalla'],
+  ['RECONEXION', 'Se reconectó'],
+]);
+
+export const AVISOS = new Map<string, string>([
+  ['NINGUNA_VOZ_SIRVE', 'Ninguna voz le acomoda'],
+  ['NECESITO_OTRA_MODALIDAD', 'Necesita otra modalidad'],
+]);
+
+export const ESTADOS_PREGUNTA = new Map<string, string>([
+  ['NO_VISTA', 'No vista'],
+  ['EN_CURSO', 'En curso'],
+  ['PASADA', 'Pasada'],
+  ['RESPONDIDA', 'Respondida'],
+  ['SIN_TIEMPO', 'Sin tiempo'],
+]);
+
+export interface Persona {
+  id: string;
+  nombres: string;
+  apellidos: string;
+}
+
+export interface IntentoConAlertas {
+  id: string;
+  alumno: Persona;
+  estado: EstadoIntento;
+  modalidad: Modalidad;
+  iniciado_en: string;
+  finalizado_en: string | null;
+  reabierto_en: string | null;
+  alertas: number;
+  alertas_sin_revisar: number;
+  ultima_alerta: string | null;
+  por_tipo: Record<string, number>;
+}
+
+export interface Alertas {
+  evaluacion: EvaluacionDocente;
+  intentos: IntentoConAlertas[];
+  avisos: { id: string; alumno: Persona; tipo: string; creado_en: string }[];
+}
+
+export function verAlertas(evaluacion: string): Promise<Alertas> {
+  return pedir<Alertas>(`${rutaEvaluacion(evaluacion)}/alertas`);
+}
+
+/** "Intentó copiar (2), Salió de la pestaña (1)", de más a menos frecuente. */
+export function resumenDeTipos(porTipo: Record<string, number>): string {
+  return Object.entries(porTipo)
+    .sort(([, a], [, b]) => b - a)
+    .map(([tipo, cantidad]) => `${EVENTOS.get(tipo) ?? tipo} (${cantidad})`)
+    .join(', ');
+}
+
+export interface PreguntaDelIntento {
+  ref: string;
+  numero: number;
+  orden: number;
+  texto: string;
+  anulada: boolean;
+  estado: string;
+  tiempo_segundos: number;
+  segundos_usados: string;
+  repeticiones_audio: number;
+  correcta: boolean | null;
+  reabrible: boolean;
+}
+
+export interface EventoDelIntento {
+  tipo: string;
+  registrado_en: string;
+  duracion_ms: number | null;
+  pregunta: number | null;
+  alerta: boolean;
+  revisado: boolean;
+}
+
+export interface DetalleIntento {
+  id: string;
+  evaluacion: EvaluacionDocente;
+  alumno: Persona;
+  estado: EstadoIntento;
+  modalidad: Modalidad;
+  voz: string | null;
+  iniciado_en: string;
+  finalizado_en: string | null;
+  reabierto_en: string | null;
+  reabierto_por: string | null;
+  se_puede_reabrir: boolean;
+  preguntas: PreguntaDelIntento[];
+  eventos: EventoDelIntento[];
+}
+
+const rutaIntento = (intento: string) => `/api/docente/intentos/${encodeURIComponent(intento)}`;
+
+export function verIntento(intento: string): Promise<DetalleIntento> {
+  return pedir<DetalleIntento>(rutaIntento(intento));
+}
+
+export async function marcarRevisadas(intento: string): Promise<number> {
+  const { revisados } = await pedir<{ revisados: number }>(`${rutaIntento(intento)}/revisar`, {
+    metodo: 'POST',
+    cuerpo: {},
+  });
+  return revisados;
+}
+
+/** Reabre las preguntas elegidas. El tiempo de cada una lo repone el servidor, completo. */
+export function reabrir(intento: string, respuestas: string[]): Promise<DetalleIntento> {
+  return pedir<DetalleIntento>(`${rutaIntento(intento)}/reabrir`, {
+    metodo: 'POST',
+    cuerpo: { respuestas },
+  });
+}
