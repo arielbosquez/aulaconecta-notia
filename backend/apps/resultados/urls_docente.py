@@ -8,4 +8,14 @@ urlpatterns = [
         vistas_docente.VistaResultadosDocente.as_view(),
         name="docente-resultados",
     ),
+    path(
+        "preguntas/<uuid:pregunta_id>/anular",
+        vistas_docente.VistaAnularPregunta.as_view(),
+        name="docente-anular",
+    ),
+    path(
+        "preguntas/<uuid:pregunta_id>/corregir",
+        vistas_docente.VistaCorregirPregunta.as_view(),
+        name="docente-corregir",
+    ),
 ]

@@ -2,6 +2,9 @@
 
 - ``GET evaluaciones/{id}/resultados``: por alumno y por pregunta. El
   docente sí ve el texto de cada pregunta y cuál alternativa es la correcta.
+- ``POST preguntas/{id}/anular`` y ``…/corregir``: anula (o rehabilita) una
+  pregunta o cambia su alternativa correcta, y recalcula las notas de toda la
+  evaluación con ``fn_calcular_resultado`` (sección 9). Queda en la bitácora.
 
 Puntajes, porcentajes, notas y promedios los calcula el servidor (la nota,
 con ``fn_calcular_resultado``): el navegador solo los muestra.
@@ -10,21 +13,29 @@ con ``fn_calcular_resultado``): el navegador solo los muestra.
 from decimal import ROUND_HALF_UP, Decimal
 from string import ascii_uppercase
 
+from django.db import transaction
 from django.db.models import Avg, Count, Q
 from django.utils import timezone
+from rest_framework import serializers, status
 from rest_framework.response import Response
 
 from apps.academico.vistas_docente import (
     VistaDocente,
     evaluacion_del_docente,
     evaluacion_para_docente,
+    evaluaciones_del_docente,
     nombre_de,
 )
-from apps.evaluaciones.models import Evaluacion
+from apps.auditoria.models import Accion
+from apps.auditoria.servicios import registrar
+from apps.core.errores import ErrorApi
+from apps.core.serializadores import SerializadorEstricto
+from apps.evaluaciones.models import EstadoEvaluacion, Evaluacion, Pregunta
 from apps.rendicion.models import EstadoIntento, EstadoRespuesta, Intento, Respuesta
+from apps.rendicion.vistas import no_encontrado
 
 from .models import EstadoResultado, Resultado
-from .servicios import cerrar_vencidos
+from .servicios import cerrar_vencidos, recalcular_evaluacion
 
 UN_DECIMAL = Decimal("0.1")
 
@@ -167,4 +178,132 @@ class VistaResultadosDocente(VistaDocente):
         evaluacion = evaluacion_del_docente(request, evaluacion_id)
         ahora = timezone.now()
         cerrar_vencidos(evaluacion, ahora)
+        return Response(resultados_para_docente(evaluacion, ahora))
+
+
+# --- Anular y corregir preguntas (CU-13) ---------------------------------------------
+
+
+class SerializadorAnular(SerializadorEstricto):
+    anulada = serializers.BooleanField()
+
+
+class SerializadorCorregir(SerializadorEstricto):
+    alternativa_correcta = serializers.UUIDField()
+
+
+def pregunta_del_docente(peticion, pregunta_id) -> Pregunta:
+    """La pregunta, si es de una evaluación publicada del docente, con su evaluación bloqueada.
+
+    Bloquear la evaluación ordena las correcciones, anulaciones y publicaciones
+    de notas de una misma prueba: nunca se recalcula sobre un estado viejo.
+    """
+    evaluacion_id = (
+        Pregunta.objects.filter(
+            pk=pregunta_id, evaluacion__in=evaluaciones_del_docente(peticion.user)
+        )
+        .values_list("evaluacion_id", flat=True)
+        .first()
+    )
+    if evaluacion_id is None:
+        raise no_encontrado(peticion, Pregunta, pregunta_id)
+    evaluacion = evaluacion_del_docente(peticion, evaluacion_id, bloquear=True)
+    if evaluacion.estado == EstadoEvaluacion.BORRADOR:
+        raise ErrorApi(
+            "evaluacion_en_borrador",
+            "La evaluación aún no se publica: sus preguntas se cambian en el editor.",
+            estado=status.HTTP_409_CONFLICT,
+        )
+    pregunta = Pregunta.objects.select_for_update().get(pk=pregunta_id)
+    pregunta.evaluacion = evaluacion
+    return pregunta
+
+
+def _letra(pregunta: Pregunta, alternativa_id) -> str:
+    ordenadas = list(pregunta.alternativas.order_by("orden").values_list("pk", flat=True))
+    return ascii_uppercase[ordenadas.index(alternativa_id)]
+
+
+class VistaAnularPregunta(VistaDocente):
+    """``POST docente/preguntas/{id}/anular`` con ``{anulada: true|false}``.
+
+    Una pregunta anulada no suma al puntaje de nadie ni al total. Se puede
+    deshacer. Debe quedar al menos una pregunta válida.
+    """
+
+    def post(self, request, pregunta_id):
+        datos = SerializadorAnular(data=request.data)
+        datos.is_valid(raise_exception=True)
+        anulada = datos.validated_data["anulada"]
+        ahora = timezone.now()
+        with transaction.atomic():
+            pregunta = pregunta_del_docente(request, pregunta_id)
+            evaluacion = pregunta.evaluacion
+            if pregunta.anulada != anulada:
+                validas = evaluacion.preguntas.filter(anulada=False).exclude(pk=pregunta.pk)
+                if anulada and not validas.exists():
+                    raise ErrorApi(
+                        "ultima_pregunta_valida",
+                        "Debe quedar al menos una pregunta válida en la evaluación.",
+                        estado=status.HTTP_409_CONFLICT,
+                    )
+                pregunta.anulada = anulada
+                pregunta.save(update_fields=["anulada"])
+                recalculados = recalcular_evaluacion(evaluacion, ahora)
+                registrar(
+                    Accion.PREGUNTA_ANULADA,
+                    actor=request.user,
+                    peticion=request,
+                    objeto=pregunta,
+                    detalle={
+                        "evaluacion": str(evaluacion.id),
+                        "pregunta": pregunta.orden,
+                        "anulada": anulada,
+                        "recalculados": recalculados,
+                    },
+                )
+        return Response(resultados_para_docente(evaluacion, ahora))
+
+
+class VistaCorregirPregunta(VistaDocente):
+    """``POST docente/preguntas/{id}/corregir`` con ``{alternativa_correcta: id}``.
+
+    Cambia cuál alternativa es la correcta (por ejemplo, si la clave estaba
+    mal) y recalcula las notas de todos los que ya rindieron.
+    """
+
+    def post(self, request, pregunta_id):
+        datos = SerializadorCorregir(data=request.data)
+        datos.is_valid(raise_exception=True)
+        nueva_id = datos.validated_data["alternativa_correcta"]
+        ahora = timezone.now()
+        with transaction.atomic():
+            pregunta = pregunta_del_docente(request, pregunta_id)
+            evaluacion = pregunta.evaluacion
+            alternativas = pregunta.alternativas.select_for_update()
+            if not alternativas.filter(pk=nueva_id).exists():
+                raise serializers.ValidationError(
+                    {"alternativa_correcta": ["Esa alternativa no es de esta pregunta."]}
+                )
+            anterior_id = (
+                alternativas.filter(es_correcta=True).values_list("pk", flat=True).first()
+            )
+            if anterior_id != nueva_id:
+                # Primero se desmarca la anterior: la base admite una sola correcta.
+                pregunta.alternativas.filter(es_correcta=True).update(es_correcta=False)
+                pregunta.alternativas.filter(pk=nueva_id).update(es_correcta=True)
+                recalculados = recalcular_evaluacion(evaluacion, ahora)
+                registrar(
+                    Accion.CORRECCION_MODIFICADA,
+                    actor=request.user,
+                    peticion=request,
+                    objeto=pregunta,
+                    detalle={
+                        "evaluacion": str(evaluacion.id),
+                        "pregunta": pregunta.orden,
+                        "nueva_correcta": _letra(pregunta, nueva_id),
+                        "anterior": _letra(pregunta, anterior_id) if anterior_id else None,
+                        "recalculados": recalculados,
+                    },
+                )
         return Response(resultados_para_docente(evaluacion, ahora))

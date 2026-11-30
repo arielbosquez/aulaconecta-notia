@@ -60,6 +60,44 @@ def guardar_resultado(intento: Intento, ahora=None) -> Resultado:
     return resultado
 
 
+def recalcular_evaluacion(evaluacion, ahora=None) -> int:
+    """Recalcula con ``fn_calcular_resultado`` los resultados de los intentos terminados.
+
+    Se usa al anular o corregir una pregunta (CU-13, sección 9). Cambian los
+    puntajes y la nota; el estado no: un resultado publicado sigue publicado
+    (el alumno ve la nota corregida) y uno marcado "sin nota" sigue así. Los
+    intentos en curso se calculan al terminar, ya con la corrección.
+    Devuelve cuántos resultados se recalcularon.
+    """
+    from apps.rendicion.models import EstadoIntento
+
+    ahora = ahora or timezone.now()
+    resultados = (
+        Resultado.objects.select_for_update()
+        .filter(asignacion__evaluacion=evaluacion, intento__isnull=False)
+        .exclude(intento__estado=EstadoIntento.EN_CURSO)
+    )
+    cantidad = 0
+    for resultado in resultados:
+        calculo = calcular(resultado.intento_id)
+        resultado.puntaje_obtenido = calculo.puntaje_obtenido
+        resultado.puntaje_total = calculo.puntaje_total
+        resultado.porcentaje = calculo.porcentaje
+        resultado.nota = calculo.nota
+        resultado.calculado_en = ahora
+        resultado.save(
+            update_fields=[
+                "puntaje_obtenido",
+                "puntaje_total",
+                "porcentaje",
+                "nota",
+                "calculado_en",
+            ]
+        )
+        cantidad += 1
+    return cantidad
+
+
 def cerrar_vencidos(evaluacion, ahora) -> None:
     """Cierra los intentos que quedaron en curso con la ventana ya vencida (regla 10).
 

@@ -35,7 +35,7 @@ from .ayudantes import UUID_INEXISTENTE, preparar_panel, rendir, terminar_sin_ti
 pytestmark = pytest.mark.django_db
 
 
-def _endpoints(panel, *, intento_id, pregunta_id, alumno_id, ref):
+def _endpoints(panel, *, intento_id, pregunta_id, alumno_id, ref, alternativa_id):
     """(método, ruta, cuerpo) de cada endpoint del docente que toca un objeto."""
     evaluacion = f"/api/docente/evaluaciones/{panel.evaluacion.id}"
     intento = f"/api/docente/intentos/{intento_id}"
@@ -51,6 +51,12 @@ def _endpoints(panel, *, intento_id, pregunta_id, alumno_id, ref):
         ("post", f"{intento}/revisar", {}),
         ("post", f"{intento}/reabrir", {"respuestas": [ref]}),
         ("get", f"{evaluacion}/resultados", None),
+        ("post", f"/api/docente/preguntas/{pregunta_id}/anular", {"anulada": True}),
+        (
+            "post",
+            f"/api/docente/preguntas/{pregunta_id}/corregir",
+            {"alternativa_correcta": alternativa_id},
+        ),
     ]
 
 
@@ -65,10 +71,17 @@ def escenario():
         .first()
         .id
     )
-    pregunta_id = str(panel.evaluacion.preguntas.order_by("orden").first().id)
+    pregunta = panel.evaluacion.preguntas.order_by("orden").first()
+    pregunta_id = str(pregunta.id)
+    alternativa_id = str(pregunta.alternativas.get(orden=2).id)
     alumno_id = str(panel.alumnos[1].id)
     endpoints = _endpoints(
-        panel, intento_id=intento_id, pregunta_id=pregunta_id, alumno_id=alumno_id, ref=ref
+        panel,
+        intento_id=intento_id,
+        pregunta_id=pregunta_id,
+        alumno_id=alumno_id,
+        ref=ref,
+        alternativa_id=alternativa_id,
     )
     return panel, endpoints
 
@@ -87,8 +100,16 @@ def _sin_cambios(panel):
     intento = Intento.objects.get(evaluacion=panel.evaluacion, alumno=panel.alumnos[0])
     assert intento.estado == EstadoIntento.FINALIZADO
     assert not EventoIntegridad.objects.filter(intento=intento, revisado=True).exists()
+    pregunta = panel.evaluacion.preguntas.get(orden=1)
+    assert not pregunta.anulada
+    assert pregunta.alternativas.get(orden=1).es_correcta
     assert not RegistroAuditoria.objects.filter(
-        accion__in=[Accion.MODALIDAD_ASIGNADA, Accion.INTENTO_REABIERTO]
+        accion__in=[
+            Accion.MODALIDAD_ASIGNADA,
+            Accion.INTENTO_REABIERTO,
+            Accion.PREGUNTA_ANULADA,
+            Accion.CORRECCION_MODIFICADA,
+        ]
     ).exists()
 
 
@@ -140,6 +161,7 @@ def test_un_identificador_inexistente_responde_igual_y_no_se_registra(escenario)
             *[str(p) for p in panel.evaluacion.preguntas.values_list("id", flat=True)],
             *[str(a.id) for a in panel.alumnos],
             *[str(r) for r in Respuesta.objects.values_list("id", flat=True)],
+            *[str(p) for p in panel.evaluacion.preguntas.values_list("id", flat=True)],
         ):
             falsa = falsa.replace(real, UUID_INEXISTENTE)
         rutas_falsas.add(falsa)
