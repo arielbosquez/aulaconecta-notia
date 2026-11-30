@@ -263,6 +263,12 @@ def contar_repeticion(intento: Intento, ref, ahora) -> None:
     respuesta.save(update_fields=["repeticiones_audio"])
 
 
+# Lo que el alumno no alcanzó a responder (regla 9). Tras finalizar, todas
+# quedan SIN_TIEMPO; PASADA y NO_VISTA se aceptan por si el intento se leyó
+# antes de que el motor las cerrara.
+ESTADOS_REABRIBLES = (EstadoRespuesta.SIN_TIEMPO, EstadoRespuesta.PASADA, EstadoRespuesta.NO_VISTA)
+
+
 def bloquear(consulta) -> Intento | None:
     """El intento de la consulta, bloqueado hasta el fin de la transacción.
 
