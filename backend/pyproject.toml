@@ -32,5 +32,7 @@ omit = ["*/tests/*", "*/migrations/*"]
 show_missing = true
 skip_covered = true
 
-[tool.bandit]
-exclude_dirs = [".venv", "tests"]
+# Bandit no se configura aquí: sin -c no lee este archivo, y no permite omitir
+# una regla solo en algunas carpetas. Se ejecuta dos veces (ver ci.yml y
+# CLAUDE.md): el código de la aplicación con todas las reglas, y las pruebas
+# con todas salvo B101 (assert_used), porque pytest comprueba con assert.

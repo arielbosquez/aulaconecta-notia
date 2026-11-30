@@ -73,8 +73,14 @@ jobs:
       - name: Ruff
         run: ruff check .
 
-      - name: Bandit
-        run: bandit -r apps -ll
+      - name: Bandit sobre el código de la aplicación
+        # Todas las reglas, sin omitir ninguna. Las pruebas se revisan en el paso siguiente.
+        run: bandit -r apps config manage.py -x '*/tests/*' -ll
+
+      - name: Bandit sobre las pruebas, sin B101
+        # B101 (assert_used) se omite solo aquí: pytest comprueba con assert.
+        # El resto de las reglas sí se aplica a las pruebas.
+        run: bandit -r apps/*/tests tests conftest.py -s B101 -ll
 
       - name: pip-audit sobre las dependencias fijadas
         # dev.txt incluye todo lo de base.txt, así que se audita lo que va a

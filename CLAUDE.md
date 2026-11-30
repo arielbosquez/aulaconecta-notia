@@ -77,7 +77,9 @@ pytest
 # y una vez python -m playwright install chromium
 pytest -m e2e
 ruff check .
-bandit -r apps -ll
+# Bandit dos veces: la aplicación con todas las reglas y las pruebas sin B101 (assert)
+bandit -r apps config manage.py -x '*/tests/*' -ll
+bandit -r (Resolve-Path apps/*/tests -Relative) tests conftest.py -s B101 -ll
 pip-audit
 
 # Frontend (desde frontend/)
