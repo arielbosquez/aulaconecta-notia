@@ -102,7 +102,7 @@
 
 {#if paso === 'credenciales'}
   <Tarjeta titulo="Ingresar">
-    <form class="formulario" onsubmit={ingresar} novalidate>
+    <form class="formulario" method="post" onsubmit={ingresar} novalidate>
       <Campo
         id="correo"
         etiqueta="Correo institucional"
@@ -135,7 +135,7 @@
         ? 'Escribe uno de tus códigos de recuperación. Cada código sirve una sola vez.'
         : 'Escribe el código de 6 dígitos que muestra tu aplicación de autenticación.'}
     </p>
-    <form class="formulario" onsubmit={verificar} novalidate>
+    <form class="formulario" method="post" onsubmit={verificar} novalidate>
       {#if conRecuperacion}
         <Campo
           id="recuperacion"

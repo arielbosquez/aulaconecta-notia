@@ -136,6 +136,34 @@ def test_los_campos_parten_vacios_y_la_contrasena_se_puede_mostrar(pagina, servi
     expect(clave).to_have_attribute("type", "password")
 
 
+def test_sin_javascript_el_ingreso_no_envia_la_clave_por_get(browser, servidor):
+    """H-02 (CWE-598): el formulario prerenderizado no pone la contraseña en la URL.
+
+    Sin JavaScript la isla de Svelte no carga y el navegador envía el
+    formulario por su cuenta. Con ``method="post"`` la clave va en el cuerpo,
+    no en la barra de direcciones, el historial ni los registros de acceso.
+    """
+    contexto = browser.new_context(java_script_enabled=False)
+    try:
+        pagina = contexto.new_page()
+        pagina.goto(f"{servidor}/ingresar/")
+        formulario = pagina.locator("form:has(input[type=password])")
+        expect(formulario).to_have_attribute("method", "post")
+
+        pagina.get_by_label("Correo institucional").fill("alumno.demo@aulaconecta.cl")
+        pagina.get_by_label("Contraseña", exact=True).fill(CLAVE)
+        with pagina.expect_request(lambda pedido: pedido.is_navigation_request()) as envio:
+            pagina.get_by_role("button", name="Ingresar").click()
+        pedido = envio.value
+        assert pedido.method == "POST"
+        assert "clave" not in pedido.url
+        assert CLAVE not in pedido.url
+        pagina.wait_for_load_state()
+        assert CLAVE not in pagina.url
+    finally:
+        contexto.close()
+
+
 def test_avisa_si_bloq_mayus_esta_activado(pagina, servidor):
     pagina.goto(f"{servidor}/ingresar/")
     clave = pagina.get_by_label("Contraseña", exact=True)
