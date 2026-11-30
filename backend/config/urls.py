@@ -13,6 +13,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("api/alumno/", include("apps.resultados.urls")),
     path("api/alumno/", include("apps.integridad.urls")),
     path("api/docente/", include("apps.academico.urls_docente")),
+    path("api/docente/", include("apps.evaluaciones.urls_docente")),
 ]
 
 # Errores que Django resuelve fuera de una vista (ruta inexistente, fallo
