@@ -610,8 +610,9 @@ Lo que la sección 14.3 deja abierto se resolvió así, en `frontend/src/compone
 **`.github/workflows/ci.yml`** (en cada PR y en cada push a `main`):
 1. Backend: instalar con hashes, `ruff`, `bandit -r apps -ll`, `pip-audit`, migraciones contra un servicio PostgreSQL, `pytest` con cobertura y `manage.py check --deploy` con la configuración de producción.
 2. Frontend: `npm ci`, `npm audit --audit-level=high`, ESLint, `astro check`, Vitest y `astro build`.
-3. Secretos: gitleaks sobre todo el historial.
-4. Todos los pasos son compuertas: si uno falla, el PR no se puede integrar (la protección de `main` la configura el equipo).
+3. Semgrep (imagen oficial fijada por digest) con las reglas `p/django`, `p/python`, `p/javascript`, `p/typescript`, `p/secrets` y `p/owasp-top-ten`; cualquier hallazgo deja el trabajo en rojo y los falsos positivos se justifican en `docs/HALLAZGOS.md`.
+4. Secretos: gitleaks sobre todo el historial.
+5. Todos los pasos son compuertas: si uno falla, el PR no se puede integrar (la protección de `main` la configura el equipo).
 
 **`.github/workflows/deploy.yml`** (solo al integrar en `main`, con un entorno de GitHub que exige aprobación manual): construye Astro, calcula los hashes de CSP, copia `dist` al backend, ejecuta `collectstatic` y despliega en Azure App Service con `azure/login` usando OIDC (secretos `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` y `AZURE_SUBSCRIPTION_ID`, que configura el equipo). Las migraciones se ejecutan en el comando de arranque de App Service con las credenciales de `notia_owner` guardadas en Key Vault. Deja el archivo listo, pero no lo actives hasta que el equipo confirme que Azure está configurado.
 

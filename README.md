@@ -171,12 +171,13 @@ Para cambiar una dependencia del backend, edita `requirements/base.in` o `requir
 
 ## Integración continua
 
-Cada pull request y cada push a `main` ejecutan `.github/workflows/ci.yml`, con tres trabajos que funcionan como compuertas:
+Cada pull request y cada push a `main` ejecutan `.github/workflows/ci.yml`, con cuatro trabajos que funcionan como compuertas:
 
 | Trabajo | Qué revisa |
 | --- | --- |
 | Backend | Instalación con hashes, `ruff`, `bandit`, `pip-audit`, `backend/db/roles.sql` y migraciones contra PostgreSQL, `pytest` con cobertura mínima y `manage.py check --deploy` con la configuración de producción |
 | Frontend | `npm ci`, `npm audit`, ESLint, `astro check`, pruebas de `src/lib` con Vitest, pruebas del script de hashes de CSP y build |
+| Semgrep | Análisis estático con las reglas de Django, Python, JavaScript, TypeScript, secretos y OWASP Top 10 |
 | Secretos | `gitleaks` sobre todo el historial del repositorio |
 
 Si un trabajo falla, el PR no se puede integrar. El CI no usa secretos: su base de datos es temporal y sus contraseñas son valores de prueba escritos en el propio workflow.
