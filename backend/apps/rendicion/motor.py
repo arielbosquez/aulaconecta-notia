@@ -269,6 +269,59 @@ def contar_repeticion(intento: Intento, ref, ahora) -> None:
 ESTADOS_REABRIBLES = (EstadoRespuesta.SIN_TIEMPO, EstadoRespuesta.PASADA, EstadoRespuesta.NO_VISTA)
 
 
+def reabrir(intento: Intento, refs, docente, ahora) -> list[int]:
+    """Reabre un intento terminado con las preguntas elegidas (regla 9, CU-14).
+
+    - Solo un intento que ya terminó (FINALIZADO o EXPIRADO).
+    - Solo dentro de la ventana de la prueba: fuera de ella, el intento se
+      cerraría de nuevo en la siguiente petición (regla 10), así que se
+      rechaza en vez de reabrir algo que no se puede rendir.
+    - Solo preguntas sin responder de este intento. Vuelven como no vistas y
+      con su tiempo completo; las respondidas no se tocan.
+
+    El resultado no se borra: se recalcula cuando el intento vuelva a
+    terminar. Devuelve los números (en el orden del alumno) de las preguntas
+    reabiertas, para la bitácora.
+    """
+    from apps.evaluaciones.models import EstadoEvaluacion
+
+    sincronizar(intento, ahora)
+    if intento.en_curso:
+        raise ErrorApi(
+            "intento_en_curso",
+            "El intento sigue en curso: solo se reabre uno que ya terminó.",
+            estado=status.HTTP_409_CONFLICT,
+        )
+    evaluacion = intento.evaluacion
+    if evaluacion.estado != EstadoEvaluacion.PUBLICADA or ahora >= evaluacion.fin:
+        raise ErrorApi(
+            "ventana_terminada",
+            "El plazo de la prueba ya terminó: el alumno no podría volver a rendir.",
+            estado=status.HTTP_409_CONFLICT,
+        )
+    pedidas = {str(ref) for ref in refs}
+    respuestas = list(intento.respuestas.filter(pk__in=pedidas))
+    if len(respuestas) != len(pedidas) or any(
+        respuesta.estado not in ESTADOS_REABRIBLES for respuesta in respuestas
+    ):
+        raise ErrorApi(
+            "pregunta_no_reabrible",
+            "Solo se pueden reabrir preguntas de este intento que el alumno no respondió.",
+        )
+    intento.respuestas.filter(pk__in=pedidas).update(
+        estado=EstadoRespuesta.NO_VISTA, segundos_usados=Decimal(0), presentada_en=None
+    )
+    intento.estado = EstadoIntento.EN_CURSO
+    intento.finalizado_en = None
+    intento.ronda = 1
+    intento.reabierto_en = ahora
+    intento.reabierto_por = docente
+    intento.save(
+        update_fields=["estado", "finalizado_en", "ronda", "reabierto_en", "reabierto_por"]
+    )
+    return sorted(respuesta.orden_presentacion for respuesta in respuestas)
+
+
 def bloquear(consulta) -> Intento | None:
     """El intento de la consulta, bloqueado hasta el fin de la transacción.
 

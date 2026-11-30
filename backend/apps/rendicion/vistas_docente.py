@@ -3,6 +3,7 @@
 - ``GET``: el intento con cada pregunta (texto incluido: el docente sí lo
   ve) y sus eventos de integridad, con la hora del servidor.
 - ``POST …/revisar``: marca como revisadas sus alertas.
+- ``POST …/reabrir``: reabre preguntas no respondidas (regla 9).
 
 El docente solo llega a intentos de sus evaluaciones; lo demás es 404. Antes
 de mostrar o reabrir, el intento se pone al día con la hora del servidor
@@ -10,6 +11,7 @@ de mostrar o reabrir, el intento se pone al día con la hora del servidor
 """
 
 from django.utils import timezone
+from rest_framework import serializers
 from rest_framework.response import Response
 
 from apps.academico.vistas_docente import (
@@ -18,6 +20,9 @@ from apps.academico.vistas_docente import (
     evaluaciones_del_docente,
     nombre_de,
 )
+from apps.auditoria.models import Accion
+from apps.auditoria.servicios import registrar
+from apps.core.serializadores import SerializadorEstricto
 from apps.evaluaciones.models import EstadoEvaluacion
 from apps.integridad.models import TIPOS_DE_ALERTA, EventoIntegridad
 
@@ -27,6 +32,13 @@ from .vistas import no_encontrado
 
 # Un intento tiene a lo más 60 eventos por minuto; el tope deja ver varias horas.
 MAXIMO_EVENTOS = 500
+MAXIMO_PREGUNTAS_POR_REAPERTURA = 200
+
+
+class SerializadorReapertura(SerializadorEstricto):
+    respuestas = serializers.ListField(
+        child=serializers.UUIDField(), min_length=1, max_length=MAXIMO_PREGUNTAS_POR_REAPERTURA
+    )
 
 
 def _consulta(peticion, intento_id):
@@ -130,3 +142,32 @@ class VistaRevisarAlertas(VistaDocente):
             intento=intento, tipo__in=TIPOS_DE_ALERTA, revisado=False
         ).update(revisado=True)
         return Response({"revisados": revisados})
+
+
+class VistaReabrir(VistaDocente):
+    """``POST docente/intentos/{id}/reabrir`` con ``{respuestas: [ref, …]}``."""
+
+    def post(self, request, intento_id):
+        datos = SerializadorReapertura(data=request.data)
+        datos.is_valid(raise_exception=True)
+        ahora = timezone.now()
+        reabiertas: list[int] = []
+
+        def reabrir(intento):
+            reabiertas.extend(
+                motor.reabrir(intento, datos.validated_data["respuestas"], request.user, ahora)
+            )
+            registrar(
+                Accion.INTENTO_REABIERTO,
+                actor=request.user,
+                peticion=request,
+                objeto=intento,
+                detalle={
+                    "evaluacion": str(intento.evaluacion_id),
+                    "alumno": str(intento.alumno_id),
+                    "preguntas": reabiertas,
+                },
+            )
+
+        intento = _operar(request, intento_id, reabrir)
+        return Response(intento_para_docente(intento, ahora))

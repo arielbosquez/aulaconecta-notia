@@ -13,4 +13,9 @@ urlpatterns = [
         vistas_docente.VistaRevisarAlertas.as_view(),
         name="docente-revisar",
     ),
+    path(
+        "intentos/<uuid:intento_id>/reabrir",
+        vistas_docente.VistaReabrir.as_view(),
+        name="docente-reabrir",
+    ),
 ]
