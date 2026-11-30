@@ -1,0 +1,76 @@
+# NotIA · Hallazgos del análisis de seguridad
+
+Resultado del análisis del PR 5.1 (rama `seguridad/analisis`, AB#64) sobre el código de las fases 0 a 2, a partir de `main` en `f3247c7`. Cada hallazgo se clasifica como **verdadero** o **falso positivo**, con su justificación. Cada hallazgo verdadero se registra a mano en Azure Boards como **Bug**, con su severidad, bajo la tarea de análisis. Lo corrige un PR `fix/<nombre-corto>` con el AB# de su Bug, y después del merge se marca aquí como verificado.
+
+Los reportes originales están en `docs/reportes/`. No tienen secretos, contraseñas ni rutas locales. Las únicas credenciales que aparecen son los valores que inventa ZAP (`foo-bar@example.com` y `ZAP`) y el nombre de la cookie `csrftoken`, sin su valor.
+
+## Herramientas y alcance
+
+| Herramienta | Versión | Alcance | Reporte |
+| --- | --- | --- | --- |
+| Semgrep | 1.185.0 (imagen `semgrep/semgrep` fijada por digest) | Archivos versionados del repositorio, con `p/django`, `p/python`, `p/javascript`, `p/typescript`, `p/secrets` y `p/owasp-top-ten` (294 reglas, 187 archivos). Por omisión, Semgrep no revisa las carpetas `tests/` ni los archivos de más de 1 MB (`package-lock.json`). Tampoco analiza `.svelte` ni `.astro`: esos archivos los revisan ESLint y `astro check`. El CI excluye `docs/reportes/` porque son salidas de las herramientas: si no, el HTML de ZAP aparece como `html.security.plaintext-http-link` por sus enlaces a `http://127.0.0.1`. | `semgrep.json` |
+| Bandit | 1.9.4 | Todo `backend/` sin `.venv` (11.871 líneas), incluidas las pruebas, con todas las severidades (sin `-ll`) | `bandit.json` |
+| pip-audit | 2.10.1 | `backend/requirements/dev.txt` con hashes (86 paquetes; incluye todo `base.txt`) | `pip-audit.json` |
+| audit-ci / npm audit | Las de `frontend/package-lock.json` | `frontend/` (542 dependencias) con `audit-ci.jsonc`, sin excepciones | `npm-audit.json` |
+| gitleaks | 8.30.1 (imagen fijada por digest) | Todo el historial (104 commits) con `.gitleaks.toml` | `gitleaks.json` |
+| OWASP ZAP | 2.17.0 (`zaproxy/zap-stable` fijada por digest), `zap-baseline.py` | Escaneo pasivo contra `http://127.0.0.1:8000`: el build de Astro servido por WhiteNoise y la API con la configuración de desarrollo, sin sesión. El spider recorre las pantallas, y `zap_rutas_hook.py` pide además las 10 pantallas y las 23 rutas de `/api/` (con UUID ficticios y una ruta inexistente). | `zap-baseline.html`, `.json` y `.md` |
+
+### Cómo se ejecutó ZAP
+
+`zap-baseline.py` solo revisa pasivamente las respuestas: no envía ataques. Con Docker Desktop en Windows, un contenedor no ve el `127.0.0.1` del equipo. Por eso ZAP compartió la red con un contenedor `alpine/socat` 1.8.1.1 (fijado por digest), que reenvía su puerto 8000 al servidor local. Así, el objetivo y la cabecera `Host` siguen siendo `127.0.0.1:8000`, que está en `ALLOWED_HOSTS`. Las "fallas de red" que reporta ZAP (8%) son sus propias consultas a internet desde el contenedor, no respuestas de NotIA.
+
+```bash
+docker run -d --rm --name notia-zap-relay alpine/socat:1.8.1.1@sha256:7f9a06753033f2b7de18edc2353f2c15153413d95a039163c6db270fc7a6c3b0 \
+  TCP-LISTEN:8000,fork,reuseaddr TCP:host.docker.internal:8000
+docker run --rm --network container:notia-zap-relay -v "$PWD/docs/reportes:/zap/wrk:rw" \
+  zaproxy/zap-stable:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af \
+  zap-baseline.py -t http://127.0.0.1:8000 --hook=/zap/wrk/zap_rutas_hook.py \
+  -r zap-baseline.html -J zap-baseline.json -w zap-baseline.md -I
+```
+
+## Resumen
+
+| Herramienta | Hallazgos | Verdaderos | Falsos positivos |
+| --- | --- | --- | --- |
+| Semgrep | 3 | 3 (H-01) | 0 |
+| Bandit | 1.345 (todos de severidad baja) | 0 | 1.345 |
+| pip-audit | 0 | 0 | 0 |
+| audit-ci / npm audit | 0 | 0 | 0 |
+| gitleaks | 0 | 0 | 0 |
+| OWASP ZAP | 9 alertas (1 media, 3 bajas, 5 informativas) | 2 (H-02, H-03) | 7 |
+
+**Severidad.** Para los verdaderos, la severidad es la del equipo y considera el impacto en NotIA. Puede ser distinta de la que asigna la herramienta, que aparece entre paréntesis.
+
+## Hallazgos verdaderos
+
+| ID | Herramienta | Regla | Archivo y línea | Severidad | Clasificación | Justificación | Acción |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| H-01 | Semgrep | `package_managers.dependabot.dependabot-missing-cooldown` (CWE-829, A08:2021) | `.github/dependabot.yml:9`, `:30` y `:44` | Media (Semgrep: MEDIUM) | Verdadero | Ninguno de los tres ecosistemas (pip, npm y GitHub Actions) define `cooldown`. Dependabot propone una versión el mismo día que se publica, que es cuando un paquete comprometido todavía no se detecta. Los PR de Dependabot pasan por el CI y la revisión, pero un paquete malicioso recién publicado puede pasar pip-audit y npm audit porque aún no tiene aviso. | Bug. Agregar `cooldown` con `default-days: 7` a cada ecosistema. |
+| H-02 | OWASP ZAP | 10024 Información sensible en la URL (CWE-598) | `frontend/src/components/acceso/Ingresar.svelte:105` (en el build: `/ingresar/`) | Media (ZAP: informativa) | Verdadero | El formulario de ingreso viene prerenderizado en el HTML estático sin `method`, y solo `onsubmit` en Svelte evita el envío. Si se envía antes de que cargue la isla, o si el JavaScript no corre, el navegador hace `GET /ingresar/?correo=…&clave=…`. La contraseña queda en la barra de direcciones, el historial y los registros de acceso del servidor. ZAP lo provocó enviando el formulario sin JavaScript. | Bug. Declarar `method="post"` en los formularios con credenciales (ingreso, 2FA y cambio de clave), y agregar una prueba de que el HTML prerenderizado no puede enviar la clave por GET. |
+| H-03 | OWASP ZAP | 10098 Configuración entre dominios (CWE-264) | `backend/config/settings/base.py:170` (WhiteNoise); en el sitio: `/`, `/ingresar/`, `/cambiar-clave/`, `/privacidad/` y `/seguridad/2fa/` | Baja (ZAP: media) | Verdadero | WhiteNoise envía `Access-Control-Allow-Origin: *` en todos los archivos que sirve (`WHITENOISE_ALLOW_ALL_ORIGINS` está activo por omisión). Esos archivos son públicos y `*` no permite enviar cookies, así que no expone datos. Aun así, contradice el diseño de mismo origen y sin CORS (sección 3 de la arquitectura) y permite que cualquier sitio lea las pantallas y el JavaScript de NotIA. | Bug. Fijar `WHITENOISE_ALLOW_ALL_ORIGINS = False` y probar que las pantallas no envían la cabecera. |
+
+## Falsos positivos
+
+| ID | Herramienta | Regla | Archivo y línea | Severidad (herramienta) | Clasificación | Justificación | Acción |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| F-01 | Bandit | B101 `assert_used` | 1.329 casos en 38 archivos de `backend/apps/*/tests/`, `backend/tests/e2e/` y `backend/conftest.py` (ver `bandit.json`) | Baja | Falso positivo | Todos están en pruebas de pytest, donde `assert` es la forma normal de comprobar. No hay ningún `assert` en el código de la aplicación. El CI ya excluye `tests` en `[tool.bandit]` de `pyproject.toml`. | Ninguna. |
+| F-02 | Bandit | B105 `hardcoded_password_string` | `backend/apps/cuentas/vistas.py:392` | Baja | Falso positivo | El texto marcado es `"debe_cambiar_password": False`, la clave de un JSON de respuesta con un booleano, no una contraseña. | Ninguna. |
+| F-03 | Bandit | B105 `hardcoded_password_string` | `backend/apps/cuentas/tests/test_login.py:39` y `:271`, `test_sesiones.py:171`, `:188`, `:203` y `:298`, `test_sesion_restringida.py:82` y `:167`, `test_mfa.py:305` | Baja | Falso positivo | Son comparaciones con la misma clave booleana `debe_cambiar_password` en las respuestas esperadas. | Ninguna. |
+| F-04 | Bandit | B105 `hardcoded_password_string` | `backend/apps/cuentas/tests/test_mfa.py:82` | Baja | Falso positivo | `Archipielago-Morado-73` es una contraseña ficticia de prueba para una cuenta que solo existe en la base `test_notia`. No se usa en ningún otro lugar. | Ninguna. |
+| F-05 | Bandit | B404 `import_subprocess` y B603 `subprocess_without_shell_equals_true` | `backend/apps/core/tests/test_entorno.py:4`, `:169` y `:211` | Baja | Falso positivo | La prueba arranca `manage.py check --deploy` con `sys.executable`, una lista de argumentos fijos, sin `shell=True` y sin datos externos. | Ninguna. |
+| F-06 | Bandit | B405 `import_xml_etree` | `backend/apps/voz/tests/test_azure.py:8` | Baja | Falso positivo | La prueba solo lee el SSML que arma el propio código, para comprobar que viene escapado. No procesa XML de terceros. | Ninguna. |
+| F-07 | Bandit | B406 `import_xml_sax` | `backend/apps/voz/azure.py:22` | Baja | Falso positivo | Solo importa `escape` y `quoteattr` de `xml.sax.saxutils` para escapar el texto del SSML (RS-12). No analiza XML: la respuesta de Azure es audio MP3, no XML. | Ninguna. |
+| F-08 | OWASP ZAP | 10010 Cookie sin HttpOnly (CWE-1004) | `GET /api/auth/csrf` → `csrftoken`; `backend/config/settings/base.py:207` | Baja | Falso positivo | Es intencional: el JavaScript lee `csrftoken` para enviarlo en `X-CSRFToken` (`frontend/src/lib/api.ts:15`, sección 8.1). La cookie no es una credencial: es `SameSite=Strict`, en producción es `Secure`, y los JWT van en cookies HttpOnly. | Ninguna. |
+| F-09 | OWASP ZAP | 90004 Falta Cross-Origin-Embedder-Policy (CWE-693) | Las 5 pantallas públicas (`/`, `/ingresar/`, `/cambiar-clave/`, `/privacidad/` y `/seguridad/2fa/`) | Baja | Falso positivo | COEP solo hace falta para el aislamiento entre orígenes, que es lo que habilita `SharedArrayBuffer` y los temporizadores de alta precisión. NotIA no usa esas funciones y no carga recursos de otros orígenes, porque la CSP lo impide. El sitio ya envía `Cross-Origin-Opener-Policy: same-origin`. Sin COEP no queda nada expuesto. | Ninguna. |
+| F-10 | OWASP ZAP | 10036 El servidor muestra su versión en `Server` (CWE-497) | Todas las respuestas (`WSGIServer/0.2 CPython/3.12.10`) | Baja | Falso positivo | Esa cabecera la pone `runserver`, el servidor de desarrollo con el que se hizo el escaneo, no NotIA. En producción responde gunicorn en App Service (PR 5.2). Hay que confirmarlo cuando la app esté desplegada. | Repetir el escaneo contra Azure en el PR 5.2. |
+| F-11 | OWASP ZAP | 10109 Aplicación web moderna | `/alumno/`, `/alumno/fin/`, `/alumno/preparar/`, `/alumno/prueba/` y `/alumno/resultados/` | Informativa | Falso positivo | Solo avisa que las pantallas usan JavaScript (islas de Astro), para elegir el spider. No es una vulnerabilidad. | Ninguna. |
+| F-12 | OWASP ZAP | 10049 Contenido no almacenable | `/api/auth/csrf`, `/api/auth/logout`, `/api/auth/mfa/verificar`, `/api/alumno/voces` y `/api/alumno/intentos/{id}/responder` | Informativa | Falso positivo | La API responde `Cache-Control: no-store` a propósito, para que ninguna caché guarde datos personales ni de la prueba. | Ninguna. |
+| F-13 | OWASP ZAP | 10049 Contenido almacenable pero no en caché | `/`, `/ingresar/`, `/cambiar-clave/`, `/privacidad/` y `/seguridad/2fa/` | Informativa | Falso positivo | WhiteNoise sirve el HTML con `max-age=0`, para que siempre se pida la versión con los hashes de CSP vigentes. Los archivos de `/_astro/` llevan hash en el nombre y se guardan por más tiempo. | Ninguna. |
+| F-14 | OWASP ZAP | 10112 Respuesta de manejo de sesión | `GET /api/auth/csrf` → `csrftoken` | Informativa | Falso positivo | ZAP solo identifica la cookie para usarla en otros escaneos. Es la cookie de CSRF de F-08, no un identificador de sesión. | Ninguna. |
+
+## Sin hallazgos
+
+- **pip-audit:** ninguna vulnerabilidad conocida en los 86 paquetes fijados.
+- **audit-ci y npm audit:** 0 vulnerabilidades de cualquier severidad en las 542 dependencias. `audit-ci.jsonc` ya no tiene excepciones.
+- **gitleaks:** ningún secreto en los 104 commits del historial.
+- **ZAP:** ninguna alerta alta, y aprobó las otras 63 reglas pasivas, entre ellas CSP, cookies sin `SameSite`, `Permissions-Policy`, divulgación de errores de la aplicación, IP privadas, PII y JavaScript peligroso. Las rutas protegidas de `/api/` respondieron sin sesión con el JSON genérico en español (`no_autenticado`). La ruta inexistente mostró la página de depuración de Django, porque el escaneo usó `DEBUG = True`. Con `DEBUG = False` responde `apps.core.errores.error_404`, en JSON y sin la lista de rutas. Por eso no se registra como hallazgo, y se revisará otra vez en el escaneo contra Azure del PR 5.2.
