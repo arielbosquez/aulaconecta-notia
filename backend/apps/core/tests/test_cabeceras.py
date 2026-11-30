@@ -161,3 +161,20 @@ def test_una_ruta_inexistente_tambien_lleva_las_cabeceras(client):
     assert respuesta["X-Content-Type-Options"] == "nosniff"
     assert respuesta["X-Frame-Options"] == "DENY"
     assert respuesta["Cache-Control"] == "no-store"
+
+
+def test_las_pantallas_no_permiten_lectura_desde_otros_origenes(tmp_path, settings, fabrica):
+    """H-03 (CWE-264): WhiteNoise no envía Access-Control-Allow-Origin."""
+    from whitenoise.middleware import WhiteNoiseMiddleware
+
+    (tmp_path / "ingresar").mkdir()
+    (tmp_path / "ingresar" / "index.html").write_text("<h1>Ingresar</h1>", encoding="utf-8")
+    settings.WHITENOISE_ROOT = str(tmp_path)
+    middleware = WhiteNoiseMiddleware(lambda peticion: HttpResponse(status=404))
+
+    peticion = fabrica.get("/ingresar/", HTTP_ORIGIN="https://otro-sitio.example")
+    respuesta = middleware(peticion)
+
+    assert respuesta.status_code == 200
+    assert "Access-Control-Allow-Origin" not in respuesta
+    assert settings.WHITENOISE_ALLOW_ALL_ORIGINS is False

@@ -172,6 +172,9 @@ WHITENOISE_ROOT = str(FRONTEND_DIST) if FRONTEND_DIST.is_dir() else None
 WHITENOISE_INDEX_FILE = True
 # Los archivos de /_astro/ llevan un hash en el nombre: se pueden guardar para siempre.
 WHITENOISE_IMMUTABLE_FILE_TEST = r"^/_astro/"
+# H-03: sin Access-Control-Allow-Origin. WhiteNoise envía "*" por omisión, y
+# NotIA es de mismo origen y sin CORS: ningún otro sitio lee sus pantallas.
+WHITENOISE_ALLOW_ALL_ORIGINS = False
 
 # --- Sesiones: JWT en cookies (sección 8.1) ---
 # Token de acceso corto y token de refresco de una jornada escolar. Al
