@@ -253,6 +253,8 @@ Con este PR integrado se cumple el criterio de la fase: un alumno de la demo rin
 
 Con esta fase el docente deja de depender de `cargar_demo`: crea sus pruebas, las publica, asigna modalidades y cierra la evaluación con notas. Los PR 3.1 a 3.4 van en el Sprint 7 y los PR 3.5 y 3.6 en el Sprint 8.
 
+> **Fase 3 reducida (30-11-2026).** Para llegar a tiempo, la fase se hizo reducida y en un solo PR: **PR 3.4 a 3.6 · Panel docente AB#53**, rama `fase3/panel-docente`, con los commits de cada parte terminados en su tarea (AB#53 asignación y portada, AB#55 alertas y reapertura, AB#56 resultados y notas). Las decisiones están en la sección 10.1 de `docs/ARQUITECTURA.md`. **Los PR 3.1 a 3.3 (API, imágenes y editor de evaluaciones) quedan fuera de este alcance**: las evaluaciones siguen viniendo de `cargar_demo`, y RS-11 (imágenes) sigue pendiente. Por eso esta fase no cumple todavía su criterio de término ("un docente hace el ciclo completo sin tocar la base de datos"): el docente aún no puede crear ni publicar una prueba.
+
 ### PR 3.1 · API de evaluaciones
 
 Rama `fase3/evaluaciones-api` · Tarea: API y editor de evaluaciones con publicación de audios · Responsable: Jeremías · Revisa: Javiera

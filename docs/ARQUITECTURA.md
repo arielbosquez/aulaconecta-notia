@@ -391,6 +391,23 @@ Django la llama con un cursor parametrizado. Escribe una implementación de refe
 - Los accesos denegados se registran en la bitácora (ACCESO_DENEGADO) con límite de frecuencia para no inundarla.
 - Debe haber pruebas de acceso horizontal (alumno A contra recursos del alumno B, docente A contra el curso del docente B) y vertical (alumno contra endpoints de docente y admin).
 
+### 10.1 Panel docente (PR 3.4 a 3.6)
+
+Lo que las secciones 7, 10, 11 y 12.6 dejan abierto se resolvió así en el panel docente reducido (las evaluaciones siguen viniendo de `cargar_demo`; el editor, PR 3.1 a 3.3, queda fuera de este alcance):
+
+- **Qué ve un docente.** Las evaluaciones de los cursos en que tiene un `CursoDocente` **con la misma asignatura** de la evaluación (`evaluaciones_del_docente` en `apps/academico/vistas_docente.py`). Un docente de Historia del mismo curso no ve ni cambia la prueba de Ciencias: las notas de una asignatura las decide quien la hace. Alumnos, intentos, preguntas y resultados se alcanzan siempre a través de una evaluación suya. Lo ajeno responde 404 igual que lo inexistente y, si existe, queda como `ACCESO_DENEGADO`; un alumno o un administrador recibe 403 en todo el panel.
+- **2FA.** Todo el panel exige `SesionCompleta` y `EsDocente`. Un docente solo tiene una sesión completa después de verificar su segundo factor (sección 8.1).
+- **Identificadores.** `Resultado` y `AsignacionPrueba` tienen un identificador entero, que la API no expone (sección 6). Por eso "sin nota" va en `docente/evaluaciones/{id}/alumnos/{alumno}/sin-nota` y no en `resultados/{id}/sin-nota`, y las asignaciones se identifican por el UUID del alumno.
+- **Portada y alertas.** La portada (`GET docente/cursos`) trae, por evaluación, alumnos asignados, intentos terminados y en curso, alertas sin revisar y avisos pendientes. Las alertas se piden por evaluación (`GET docente/evaluaciones/{id}/alertas`) en vez de en una lista global. Son **alertas** los eventos que muestran que el alumno dejó la prueba o intentó copiar (`TIPOS_DE_ALERTA` en `apps/integridad/models.py`); volver a la pestaña, recuperar el foco o reconectarse completan el relato y se ven en el detalle del intento, pero no cuentan. El docente marca las alertas de un intento como revisadas (`POST docente/intentos/{id}/revisar`, campo `revisado`).
+- **Modalidad.** El `PUT` recibe solo alumno y modalidad (hasta 60 por envío, todo o nada) y rechaza cualquier otro campo, como `motivo`. Se puede asignar a un alumno matriculado que aún no tenía la prueba. Un alumno que ya empezó no cambia de modalidad (409): su intento copió la modalidad al iniciar. El `PUT` bloquea la evaluación y las asignaciones afectadas, que el "Empezar" del alumno también bloquea. Cambiar la modalidad de un alumno deja atendido su aviso "Necesito otra modalidad". En una evaluación CERRADA no se cambia nada.
+- **Reapertura (regla 9).** Solo un intento terminado (FINALIZADO o EXPIRADO), solo con la evaluación PUBLICADA y **dentro de su ventana**: fuera de ella, la regla 10 lo cerraría de nuevo en la siguiente petición. Extender la ventana corresponde al editor, fuera de este alcance. Las preguntas elegidas (solo no respondidas) vuelven como NO_VISTA con el tiempo completo; el intento vuelve a la ronda 1 y lo respondido no se toca. El resultado no se borra: se recalcula cuando el intento vuelve a terminar y, si estaba publicado, sigue publicado con la nota nueva. La bitácora guarda los números de pregunta reabiertos.
+- **Anular y corregir (sección 9).** Solo en evaluaciones PUBLICADAS o CERRADAS; en BORRADOR se cambian en el editor (409). Anular se puede deshacer (`{anulada: false}`) y debe quedar al menos una pregunta válida. Corregir desmarca la correcta anterior y marca la nueva en la misma transacción (la base admite una sola correcta). Ambos recalculan con `fn_calcular_resultado` los resultados de todos los intentos terminados (`recalcular_evaluacion`) **sin cambiar su estado**: una nota publicada sigue publicada y el alumno ve la corregida; una marcada "sin nota" sigue así. Los intentos en curso se califican al terminar, ya con la corrección. Correcciones, anulaciones y publicaciones de una misma evaluación se ordenan bloqueando su fila.
+- **Sin nota.** Acción nueva de la bitácora, `RESULTADO_SIN_NOTA`, que también registra cuando se quita. Se puede marcar a quien no rindió (el resultado se crea en ese momento) y a quien rindió, pero no una nota ya publicada ni un intento en curso (409). Al quitarla, el resultado vuelve a CALCULADO si tiene intento y cálculo, o a PENDIENTE si no.
+- **Publicar notas.** Publica los resultados CALCULADO de intentos terminados. Quedan fuera los PENDIENTE (nunca hay nota automática), los SIN_NOTA y los de intentos en curso, por ejemplo uno reabierto; se puede volver a publicar cuando terminen. Antes de publicar, y al abrir los resultados o exportarlos, se cierran los intentos con la ventana vencida (`cerrar_vencidos`, regla 10).
+- **Resultados.** El promedio, el logro por pregunta y cuántos alumnos eligieron cada alternativa los calcula el servidor; el navegador no calcula notas. El promedio considera solo notas CALCULADAS o PUBLICADAS, y las estadísticas por pregunta solo intentos terminados.
+- **CSV (sección 12.6).** `apps/resultados/exportacion.py`: separador `;`, coma decimal y UTF-8 con BOM, para abrirlo directo en una planilla con configuración de Chile. Columnas: apellidos, nombres, correo institucional, modalidad, intento, estado del resultado, puntaje, total, porcentaje y nota. Lleva el correo porque es con lo que el colegio identifica a cada alumno en sus planillas, y no lleva respuestas ni eventos. Cada celda que empieza con `=`, `+`, `-`, `@`, tabulador o retorno de carro se prefija con `'`, y el nombre del archivo es solo ASCII. La descarga queda como `DATOS_EXPORTADOS`.
+- **Carrera aceptada.** Si un alumno termina su intento justo mientras el docente corrige una pregunta, y el cálculo del alumno ocurre antes de que se confirme la corrección, ese resultado puede quedar con la clave anterior. Se corrige solo al volver a anular o corregir, o al reabrir. Bloquear todos los intentos de la evaluación en cada corrección haría esperar a todo el curso por un caso muy improbable.
+
 ---
 
 ## 11. API
@@ -423,12 +440,13 @@ Prefijo `/api/`. JSON con nombres en `snake_case`. Errores con forma `{"codigo":
 | POST `docente/preguntas/{id}/imagen` | docente | subir imagen (sección 12.4) |
 | POST `docente/evaluaciones/{id}/publicar`, `/version`, `/cerrar` | docente | CU-10 y CU-09 |
 | GET `docente/preguntas/{id}/audio?voz=` | docente | escuchar antes de publicar |
+| GET `docente/cursos` | docente | portada: cursos, evaluaciones y lo que necesita atención (PR 3.4, sección 10.1) |
 | GET y PUT `docente/evaluaciones/{id}/asignaciones` | docente | CU-11 (lista de alumnos del curso y modalidad) |
-| GET `docente/alertas` y `docente/alertas/resumen` | docente | CU-12 (eventos y solicitudes) |
-| GET `docente/intentos/{id}` y POST `.../reabrir` | docente | CU-12 y CU-14 |
+| GET `docente/evaluaciones/{id}/alertas` | docente | CU-12 (alertas por intento y avisos pendientes; reemplaza a `docente/alertas` y `docente/alertas/resumen`, sección 10.1) |
+| GET `docente/intentos/{id}`, POST `.../revisar` y POST `.../reabrir` | docente | CU-12 y CU-14 |
 | GET `docente/evaluaciones/{id}/resultados` | docente | CU-13 (por alumno y por pregunta) |
 | POST `docente/preguntas/{id}/anular` y `/corregir` | docente | CU-13 |
-| POST `docente/evaluaciones/{id}/publicar-notas` y `resultados/{id}/sin-nota` | docente | CU-13 |
+| POST `docente/evaluaciones/{id}/publicar-notas` y `docente/evaluaciones/{id}/alumnos/{alumno}/sin-nota` | docente | CU-13 (sección 10.1) |
 | GET `docente/evaluaciones/{id}/resultados.csv` | docente | exportación (sección 12.6) |
 | CRUD `admin/usuarios`, `admin/cursos`, `admin/matriculas`, `admin/curso-docentes` | admin | CU-15 |
 | POST `admin/usuarios/{id}/consentimiento`, `/desbloquear`, `/restablecer-password`, `/reiniciar-mfa`, `/desactivar` | admin | CU-15 |
@@ -511,7 +529,7 @@ Prefijo `/api/`. JSON con nombres en `snake_case`. Errores con forma `{"codigo":
 ### 14.1 Rutas (Astro estático; los datos se cargan desde las islas)
 - `/ingresar` (login y segundo paso 2FA), `/cambiar-clave`, `/seguridad/2fa` (enrolamiento), `/privacidad`.
 - Alumno: `/alumno/` (mis pruebas), `/alumno/preparar?e=<id>` (instrucciones, reglas, elegir voz con muestras, botón empezar), `/alumno/prueba?i=<id>` (pantalla de prueba), `/alumno/fin?i=<id>`, `/alumno/resultados`.
-- Docente: `/docente/` (cursos y alertas), `/docente/evaluaciones?c=<id>`, `/docente/evaluacion?e=<id>` (editor), `/docente/asignar?e=<id>`, `/docente/resultados?e=<id>`, `/docente/intento?i=<id>`.
+- Docente: `/docente/` (cursos y alertas), `/docente/evaluaciones?c=<id>`, `/docente/evaluacion?e=<id>` (editor), `/docente/asignar?e=<id>`, `/docente/alertas?e=<id>`, `/docente/resultados?e=<id>`, `/docente/intento?i=<id>`. Desde el PR 3.4 al 3.6 existen todas menos las del editor (`/docente/evaluaciones` y `/docente/evaluacion`). El docente llega a `/docente/` después de su segundo factor (`lib/sesion.ts`). Las acciones que cambian notas (corregir, anular, sin nota, publicar) y la reapertura piden una confirmación en la misma página. Las páginas nuevas no necesitaron cambios en `scripts/hash-csp.mjs`, que ya recorre todo `dist`.
 - Administración (no usar `/admin`): `/gestion/usuarios`, `/gestion/cursos`, `/gestion/bitacora`, `/gestion/privacidad`.
 - Como el sitio es estático, los parámetros van en la query string. Cada página consulta `GET /api/auth/yo` y redirige a `/ingresar` si no hay sesión. Esto es solo comodidad: la seguridad real está en la API.
 
