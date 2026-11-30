@@ -1,7 +1,8 @@
 <script lang="ts">
   // Página de inicio con la sesión abierta. Sin sesión lleva a /ingresar, y
-  // con un paso pendiente (contraseña temporal o 2FA) lleva a ese paso. Las
-  // pantallas de cada rol llegan en las fases siguientes.
+  // con un paso pendiente (contraseña temporal o 2FA) lleva a ese paso. El
+  // alumno y el docente siguen a sus propias pantallas (lib/sesion.ts); la
+  // administración se queda aquí hasta que llegue el panel de gestión (Fase 4).
   import { onMount } from 'svelte';
 
   import { mensajeDe } from '../../lib/api';
