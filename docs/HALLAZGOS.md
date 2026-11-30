@@ -86,7 +86,7 @@ Se hizo el 29-11-2026, después de los commits de H-01 a H-03 y del cambio de Ba
 | Bandit | Código de la aplicación (`apps`, `config` y `manage.py`, 5.518 líneas), todas las reglas: 2 de severidad baja, F-02 y F-07. Pruebas (6.390 líneas), sin B101: 14 de severidad baja, F-03 a F-06. Con `-ll`, que es como corre el CI, ninguno. | `bandit.json` y `bandit-pruebas.json` |
 | pip-audit | Ninguna vulnerabilidad conocida. | (sin cambios) |
 | audit-ci / npm audit | 0 vulnerabilidades en las 542 dependencias. | (sin cambios) |
-| gitleaks | Ningún secreto en los 109 commits del historial. | (sin cambios) |
+| gitleaks | Ningún secreto en los 110 commits del historial al momento del escaneo. | (sin cambios) |
 | OWASP ZAP | 8 alertas: 1 media (F-15), 3 bajas (F-08, F-09 y F-10) y 4 informativas (F-11 a F-14). Ya no aparecen 10024 (H-02) ni 10098 (H-03). Ninguna alerta alta y 63 reglas aprobadas. | `zap-verificacion.html`, `.json` y `.md` |
 
 El escaneo de ZAP se repitió con los mismos comandos de [Cómo se ejecutó ZAP](#cómo-se-ejecutó-zap), contra un `runserver` nuevo en el puerto 8001 (`socat` reenvía ese puerto y el objetivo es `http://127.0.0.1:8001`), porque el servidor que estaba en el 8000 se había levantado antes del cambio de configuración. Los reportes del análisis original se conservan sin cambios, salvo `bandit.json`, que se regeneró con la configuración nueva.
