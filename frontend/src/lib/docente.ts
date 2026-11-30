@@ -251,3 +251,104 @@ export function reabrir(intento: string, respuestas: string[]): Promise<DetalleI
     cuerpo: { respuestas },
   });
 }
+
+// --- Resultados y notas (CU-13) -------------------------------------------------
+
+export type EstadoResultado = 'PENDIENTE' | 'CALCULADO' | 'SIN_NOTA' | 'PUBLICADO';
+
+export const ESTADOS_RESULTADO = new Map<EstadoResultado, string>([
+  ['PENDIENTE', 'Pendiente'],
+  ['CALCULADO', 'Por publicar'],
+  ['SIN_NOTA', 'Sin nota'],
+  ['PUBLICADO', 'Publicada'],
+]);
+
+export interface ResultadoDeAlumno extends Persona {
+  modalidad: Modalidad;
+  intento: { id: string; estado: EstadoIntento } | null;
+  estado: EstadoResultado;
+  puntaje_obtenido: string | null;
+  puntaje_total: string | null;
+  porcentaje: string | null;
+  nota: string | null;
+  publicado_en: string | null;
+}
+
+export interface AlternativaConConteo {
+  id: string;
+  letra: string;
+  texto: string;
+  es_correcta: boolean;
+  elegida_por: number;
+}
+
+export interface PreguntaConResultados {
+  id: string;
+  orden: number;
+  texto: string;
+  puntaje: number;
+  tiempo_segundos: number;
+  anulada: boolean;
+  respondidas: number;
+  sin_responder: number;
+  correctas: number;
+  logro: string | null;
+  alternativas: AlternativaConConteo[];
+}
+
+export interface Resultados {
+  evaluacion: EvaluacionDocente & { exigencia: number; nota_minima: string; nota_maxima: string };
+  resumen: {
+    asignados: number;
+    terminados: number;
+    en_curso: number;
+    por_publicar: number;
+    publicados: number;
+    sin_nota: number;
+    pendientes: number;
+    promedio: string | null;
+  };
+  alumnos: ResultadoDeAlumno[];
+  preguntas: PreguntaConResultados[];
+  publicados_ahora?: number;
+}
+
+export function verResultados(evaluacion: string): Promise<Resultados> {
+  return pedir<Resultados>(`${rutaEvaluacion(evaluacion)}/resultados`);
+}
+
+const rutaPregunta = (pregunta: string) => `/api/docente/preguntas/${encodeURIComponent(pregunta)}`;
+
+/** Anula (o rehabilita) una pregunta. El servidor recalcula todas las notas. */
+export function anularPregunta(pregunta: string, anulada: boolean): Promise<Resultados> {
+  return pedir<Resultados>(`${rutaPregunta(pregunta)}/anular`, {
+    metodo: 'POST',
+    cuerpo: { anulada },
+  });
+}
+
+/** Cambia la alternativa correcta. El servidor recalcula todas las notas. */
+export function corregirPregunta(pregunta: string, alternativa: string): Promise<Resultados> {
+  return pedir<Resultados>(`${rutaPregunta(pregunta)}/corregir`, {
+    metodo: 'POST',
+    cuerpo: { alternativa_correcta: alternativa },
+  });
+}
+
+export function marcarSinNota(
+  evaluacion: string,
+  alumno: string,
+  sinNota: boolean,
+): Promise<Resultados> {
+  return pedir<Resultados>(
+    `${rutaEvaluacion(evaluacion)}/alumnos/${encodeURIComponent(alumno)}/sin-nota`,
+    { metodo: 'POST', cuerpo: { sin_nota: sinNota } },
+  );
+}
+
+export function publicarNotas(evaluacion: string): Promise<Resultados> {
+  return pedir<Resultados>(`${rutaEvaluacion(evaluacion)}/publicar-notas`, {
+    metodo: 'POST',
+    cuerpo: {},
+  });
+}
