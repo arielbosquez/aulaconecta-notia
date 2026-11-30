@@ -1,0 +1,170 @@
+"""Resultados y notas de una evaluación para el docente (CU-13): ``/api/docente/…``.
+
+- ``GET evaluaciones/{id}/resultados``: por alumno y por pregunta. El
+  docente sí ve el texto de cada pregunta y cuál alternativa es la correcta.
+
+Puntajes, porcentajes, notas y promedios los calcula el servidor (la nota,
+con ``fn_calcular_resultado``): el navegador solo los muestra.
+"""
+
+from decimal import ROUND_HALF_UP, Decimal
+from string import ascii_uppercase
+
+from django.db.models import Avg, Count, Q
+from django.utils import timezone
+from rest_framework.response import Response
+
+from apps.academico.vistas_docente import (
+    VistaDocente,
+    evaluacion_del_docente,
+    evaluacion_para_docente,
+    nombre_de,
+)
+from apps.evaluaciones.models import Evaluacion
+from apps.rendicion.models import EstadoIntento, EstadoRespuesta, Intento, Respuesta
+
+from .models import EstadoResultado, Resultado
+from .servicios import cerrar_vencidos
+
+UN_DECIMAL = Decimal("0.1")
+
+
+def _texto(valor) -> str | None:
+    """Un decimal exacto como texto ("6.5"), nunca un número de coma flotante."""
+    return None if valor is None else str(valor)
+
+
+def _porcentaje(parte: int, total: int) -> str | None:
+    if not total:
+        return None
+    return str((Decimal(100 * parte) / Decimal(total)).quantize(UN_DECIMAL, ROUND_HALF_UP))
+
+
+def _alumnos(evaluacion: Evaluacion, asignaciones, intentos) -> list[dict]:
+    resultados = {
+        resultado.asignacion_id: resultado
+        for resultado in Resultado.objects.filter(asignacion__evaluacion=evaluacion)
+    }
+    alumnos = []
+    for asignacion in asignaciones:
+        resultado = resultados.get(asignacion.id)
+        intento = intentos.get(asignacion.alumno_id)
+        alumnos.append(
+            {
+                **nombre_de(asignacion.alumno),
+                "modalidad": asignacion.modalidad,
+                "intento": {"id": str(intento.id), "estado": intento.estado} if intento else None,
+                "estado": resultado.estado if resultado else EstadoResultado.PENDIENTE,
+                "puntaje_obtenido": _texto(resultado.puntaje_obtenido if resultado else None),
+                "puntaje_total": _texto(resultado.puntaje_total if resultado else None),
+                "porcentaje": _texto(resultado.porcentaje if resultado else None),
+                "nota": _texto(resultado.nota if resultado else None),
+                "publicado_en": resultado.publicado_en if resultado else None,
+            }
+        )
+    return alumnos
+
+
+def _preguntas(evaluacion: Evaluacion, terminados: list) -> list[dict]:
+    """Cada pregunta y cuántos alumnos con el intento terminado eligieron cada alternativa."""
+    elegidas = dict(
+        Respuesta.objects.filter(intento_id__in=terminados, estado=EstadoRespuesta.RESPONDIDA)
+        .values("alternativa_id")
+        .annotate(n=Count("id"))
+        .values_list("alternativa_id", "n")
+    )
+    cuentas = {
+        fila["pregunta_id"]: fila
+        for fila in Respuesta.objects.filter(intento_id__in=terminados)
+        .values("pregunta_id")
+        .annotate(
+            respondidas=Count("id", filter=Q(estado=EstadoRespuesta.RESPONDIDA)),
+            correctas=Count(
+                "id",
+                filter=Q(estado=EstadoRespuesta.RESPONDIDA, alternativa__es_correcta=True),
+            ),
+        )
+    }
+    preguntas = []
+    for pregunta in evaluacion.preguntas.order_by("orden").prefetch_related("alternativas"):
+        cuenta = cuentas.get(pregunta.id, {"respondidas": 0, "correctas": 0})
+        alternativas = sorted(pregunta.alternativas.all(), key=lambda a: a.orden)
+        preguntas.append(
+            {
+                "id": str(pregunta.id),
+                "orden": pregunta.orden,
+                "texto": pregunta.texto,
+                "puntaje": pregunta.puntaje,
+                "tiempo_segundos": pregunta.tiempo_segundos,
+                "anulada": pregunta.anulada,
+                "respondidas": cuenta["respondidas"],
+                "sin_responder": len(terminados) - cuenta["respondidas"],
+                "correctas": cuenta["correctas"],
+                "logro": _porcentaje(cuenta["correctas"], len(terminados)),
+                "alternativas": [
+                    {
+                        "id": str(alternativa.id),
+                        "letra": ascii_uppercase[posicion],
+                        "texto": alternativa.texto,
+                        "es_correcta": alternativa.es_correcta,
+                        "elegida_por": elegidas.get(alternativa.id, 0),
+                    }
+                    for posicion, alternativa in enumerate(alternativas)
+                ],
+            }
+        )
+    return preguntas
+
+
+def resultados_para_docente(evaluacion: Evaluacion, ahora) -> dict:
+    asignaciones = list(
+        evaluacion.asignaciones.select_related("alumno").order_by(
+            "alumno__apellidos", "alumno__nombres"
+        )
+    )
+    intentos = {
+        intento.alumno_id: intento for intento in Intento.objects.filter(evaluacion=evaluacion)
+    }
+    terminados = [i.id for i in intentos.values() if i.estado != EstadoIntento.EN_CURSO]
+    alumnos = _alumnos(evaluacion, asignaciones, intentos)
+    promedio = Resultado.objects.filter(
+        asignacion__evaluacion=evaluacion,
+        estado__in=(EstadoResultado.CALCULADO, EstadoResultado.PUBLICADO),
+        nota__isnull=False,
+    ).aggregate(promedio=Avg("nota"))["promedio"]
+    estados = [alumno["estado"] for alumno in alumnos]
+    return {
+        "evaluacion": {
+            **evaluacion_para_docente(evaluacion, ahora),
+            "exigencia": evaluacion.exigencia,
+            "nota_minima": _texto(evaluacion.nota_minima),
+            "nota_maxima": _texto(evaluacion.nota_maxima),
+        },
+        "resumen": {
+            "asignados": len(asignaciones),
+            "terminados": len(terminados),
+            "en_curso": len(intentos) - len(terminados),
+            "por_publicar": estados.count(EstadoResultado.CALCULADO),
+            "publicados": estados.count(EstadoResultado.PUBLICADO),
+            "sin_nota": estados.count(EstadoResultado.SIN_NOTA),
+            "pendientes": estados.count(EstadoResultado.PENDIENTE),
+            # Promedio de las notas calculadas o publicadas; "sin nota" no cuenta.
+            "promedio": (
+                None
+                if promedio is None
+                else str(Decimal(promedio).quantize(UN_DECIMAL, ROUND_HALF_UP))
+            ),
+        },
+        "alumnos": alumnos,
+        "preguntas": _preguntas(evaluacion, terminados),
+    }
+
+
+class VistaResultadosDocente(VistaDocente):
+    """``GET docente/evaluaciones/{id}/resultados``."""
+
+    def get(self, request, evaluacion_id):
+        evaluacion = evaluacion_del_docente(request, evaluacion_id)
+        ahora = timezone.now()
+        cerrar_vencidos(evaluacion, ahora)
+        return Response(resultados_para_docente(evaluacion, ahora))

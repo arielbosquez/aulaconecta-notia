@@ -58,3 +58,23 @@ def guardar_resultado(intento: Intento, ahora=None) -> Resultado:
         resultado.estado = EstadoResultado.CALCULADO
     resultado.save()
     return resultado
+
+
+def cerrar_vencidos(evaluacion, ahora) -> None:
+    """Cierra los intentos que quedaron en curso con la ventana ya vencida (regla 10).
+
+    No hay jobs: cuando el docente abre los resultados (o publica notas), los
+    intentos abandonados se finalizan aquí, como haría la siguiente petición
+    del alumno.
+    """
+    from apps.rendicion import motor
+    from apps.rendicion.models import EstadoIntento
+
+    if ahora <= evaluacion.fin:
+        return
+    abiertos = Intento.objects.filter(evaluacion=evaluacion, estado=EstadoIntento.EN_CURSO)
+    for intento_id in abiertos.values_list("pk", flat=True):
+        motor.operar(
+            Intento.objects.filter(pk=intento_id),
+            lambda intento: motor.sincronizar(intento, ahora),
+        )

@@ -50,6 +50,7 @@ def _endpoints(panel, *, intento_id, pregunta_id, alumno_id, ref):
         ("get", intento, None),
         ("post", f"{intento}/revisar", {}),
         ("post", f"{intento}/reabrir", {"respuestas": [ref]}),
+        ("get", f"{evaluacion}/resultados", None),
     ]
 
 
