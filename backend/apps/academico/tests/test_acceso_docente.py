@@ -29,6 +29,7 @@ from apps.evaluaciones.tests.fabricas import (
 )
 from apps.integridad.models import EventoIntegridad, TipoEvento
 from apps.rendicion.models import EstadoIntento, EstadoRespuesta, Intento, Respuesta
+from apps.resultados.models import EstadoResultado, Resultado
 
 from .ayudantes import UUID_INEXISTENTE, preparar_panel, rendir, terminar_sin_tiempo
 
@@ -57,6 +58,8 @@ def _endpoints(panel, *, intento_id, pregunta_id, alumno_id, ref, alternativa_id
             f"/api/docente/preguntas/{pregunta_id}/corregir",
             {"alternativa_correcta": alternativa_id},
         ),
+        ("post", f"{evaluacion}/alumnos/{alumno_id}/sin-nota", {"sin_nota": True}),
+        ("post", f"{evaluacion}/publicar-notas", {}),
     ]
 
 
@@ -100,6 +103,10 @@ def _sin_cambios(panel):
     intento = Intento.objects.get(evaluacion=panel.evaluacion, alumno=panel.alumnos[0])
     assert intento.estado == EstadoIntento.FINALIZADO
     assert not EventoIntegridad.objects.filter(intento=intento, revisado=True).exists()
+    assert not Resultado.objects.filter(
+        asignacion__evaluacion=panel.evaluacion,
+        estado__in=[EstadoResultado.SIN_NOTA, EstadoResultado.PUBLICADO],
+    ).exists()
     pregunta = panel.evaluacion.preguntas.get(orden=1)
     assert not pregunta.anulada
     assert pregunta.alternativas.get(orden=1).es_correcta
@@ -109,6 +116,8 @@ def _sin_cambios(panel):
             Accion.INTENTO_REABIERTO,
             Accion.PREGUNTA_ANULADA,
             Accion.CORRECCION_MODIFICADA,
+            Accion.RESULTADO_SIN_NOTA,
+            Accion.NOTAS_PUBLICADAS,
         ]
     ).exists()
 

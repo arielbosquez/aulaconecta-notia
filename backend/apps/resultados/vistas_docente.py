@@ -5,6 +5,10 @@
 - ``POST preguntas/{id}/anular`` y ``…/corregir``: anula (o rehabilita) una
   pregunta o cambia su alternativa correcta, y recalcula las notas de toda la
   evaluación con ``fn_calcular_resultado`` (sección 9). Queda en la bitácora.
+- ``POST evaluaciones/{id}/alumnos/{alumno}/sin-nota``: marca (o desmarca) el
+  resultado de un alumno como "sin nota".
+- ``POST evaluaciones/{id}/publicar-notas``: publica las notas calculadas.
+  Solo entonces el alumno ve la suya (regla 14).
 
 Puntajes, porcentajes, notas y promedios los calcula el servidor (la nota,
 con ``fn_calcular_resultado``): el navegador solo los muestra.
@@ -17,6 +21,7 @@ from django.db import transaction
 from django.db.models import Avg, Count, Q
 from django.utils import timezone
 from rest_framework import serializers, status
+from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from apps.academico.vistas_docente import (
@@ -307,3 +312,117 @@ class VistaCorregirPregunta(VistaDocente):
                     },
                 )
         return Response(resultados_para_docente(evaluacion, ahora))
+
+
+# --- Sin nota y publicación (CU-13) -----------------------------------------------------
+
+
+class SerializadorSinNota(SerializadorEstricto):
+    sin_nota = serializers.BooleanField()
+
+
+class SerializadorVacio(SerializadorEstricto):
+    """Publicar no recibe datos: cualquier campo se rechaza."""
+
+
+class VistaSinNota(VistaDocente):
+    """``POST docente/evaluaciones/{id}/alumnos/{alumno}/sin-nota`` con ``{sin_nota: bool}``.
+
+    "Sin nota" es una decisión del docente (por ejemplo, un alumno que no
+    rindió y no rendirá): el alumno no recibe una nota automática ni ve
+    nada. Una nota ya publicada no se puede marcar así, y tampoco un intento
+    que sigue en curso (al terminar se calcularía encima).
+    """
+
+    def post(self, request, evaluacion_id, alumno_id):
+        datos = SerializadorSinNota(data=request.data)
+        datos.is_valid(raise_exception=True)
+        sin_nota = datos.validated_data["sin_nota"]
+        ahora = timezone.now()
+        evaluacion_del_docente(request, evaluacion_id)
+        with transaction.atomic():
+            evaluacion = evaluacion_del_docente(request, evaluacion_id, bloquear=True)
+            asignacion = evaluacion.asignaciones.filter(alumno_id=alumno_id).first()
+            if asignacion is None:
+                # La evaluación es del docente; el alumno, simplemente, no está en ella.
+                raise NotFound()
+            intento = Intento.objects.filter(evaluacion=evaluacion, alumno_id=alumno_id).first()
+            if intento is not None and intento.en_curso:
+                raise ErrorApi(
+                    "intento_en_curso",
+                    "El alumno está rindiendo: espera a que termine.",
+                    estado=status.HTTP_409_CONFLICT,
+                )
+            resultado, _ = Resultado.objects.select_for_update().get_or_create(
+                asignacion=asignacion
+            )
+            if resultado.estado == EstadoResultado.PUBLICADO:
+                raise ErrorApi(
+                    "nota_publicada",
+                    "Esta nota ya está publicada: el alumno ya la vio.",
+                    estado=status.HTTP_409_CONFLICT,
+                )
+            anterior = resultado.estado
+            if sin_nota:
+                nuevo = EstadoResultado.SIN_NOTA
+            elif anterior == EstadoResultado.SIN_NOTA:
+                calculado = resultado.intento_id is not None and resultado.calculado_en
+                nuevo = EstadoResultado.CALCULADO if calculado else EstadoResultado.PENDIENTE
+            else:
+                nuevo = anterior
+            if nuevo != anterior:
+                resultado.estado = nuevo
+                resultado.save(update_fields=["estado"])
+                registrar(
+                    Accion.RESULTADO_SIN_NOTA,
+                    actor=request.user,
+                    peticion=request,
+                    objeto=resultado,
+                    detalle={
+                        "evaluacion": str(evaluacion.id),
+                        "alumno": str(alumno_id),
+                        "sin_nota": sin_nota,
+                        "anterior": anterior,
+                    },
+                )
+        return Response(resultados_para_docente(evaluacion, ahora))
+
+
+class VistaPublicarNotas(VistaDocente):
+    """``POST docente/evaluaciones/{id}/publicar-notas``.
+
+    Publica las notas calculadas de los intentos terminados. Quedan fuera los
+    que no rindieron (PENDIENTE), los marcados "sin nota" y los intentos que
+    siguen en curso, por ejemplo uno reabierto. Se puede volver a publicar
+    cuando terminen. Una nota publicada que después se corrige se ve
+    corregida.
+    """
+
+    def post(self, request, evaluacion_id):
+        SerializadorVacio(data=request.data).is_valid(raise_exception=True)
+        ahora = timezone.now()
+        evaluacion = evaluacion_del_docente(request, evaluacion_id)
+        if evaluacion.estado == EstadoEvaluacion.BORRADOR:
+            raise ErrorApi(
+                "evaluacion_en_borrador",
+                "La evaluación aún no se publica: no tiene notas.",
+                estado=status.HTTP_409_CONFLICT,
+            )
+        cerrar_vencidos(evaluacion, ahora)
+        with transaction.atomic():
+            evaluacion = evaluacion_del_docente(request, evaluacion_id, bloquear=True)
+            por_publicar = Resultado.objects.filter(
+                asignacion__evaluacion=evaluacion, estado=EstadoResultado.CALCULADO
+            ).exclude(intento__estado=EstadoIntento.EN_CURSO)
+            publicados = por_publicar.update(estado=EstadoResultado.PUBLICADO, publicado_en=ahora)
+            if publicados:
+                registrar(
+                    Accion.NOTAS_PUBLICADAS,
+                    actor=request.user,
+                    peticion=request,
+                    objeto=evaluacion,
+                    detalle={"publicados": publicados},
+                )
+        cuerpo = resultados_para_docente(evaluacion, ahora)
+        cuerpo["publicados_ahora"] = publicados
+        return Response(cuerpo)

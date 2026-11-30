@@ -18,4 +18,14 @@ urlpatterns = [
         vistas_docente.VistaCorregirPregunta.as_view(),
         name="docente-corregir",
     ),
+    path(
+        "evaluaciones/<uuid:evaluacion_id>/alumnos/<uuid:alumno_id>/sin-nota",
+        vistas_docente.VistaSinNota.as_view(),
+        name="docente-sin-nota",
+    ),
+    path(
+        "evaluaciones/<uuid:evaluacion_id>/publicar-notas",
+        vistas_docente.VistaPublicarNotas.as_view(),
+        name="docente-publicar-notas",
+    ),
 ]
