@@ -4,7 +4,7 @@
 // qué se puede cambiar y cuál es la nota de cada alumno lo decide el servidor:
 // el navegador no calcula notas, puntajes ni promedios.
 
-import { pedir } from './api';
+import { pedir, pedirArchivo } from './api';
 
 export type Modalidad = 'NOTIA' | 'NORMAL';
 export type EstadoEvaluacion = 'BORRADOR' | 'PUBLICADA' | 'CERRADA';
@@ -351,4 +351,25 @@ export function publicarNotas(evaluacion: string): Promise<Resultados> {
     metodo: 'POST',
     cuerpo: {},
   });
+}
+
+/**
+ * Descarga la planilla de notas. El servidor la arma y la protege contra
+ * inyección de fórmulas; aquí solo se guarda el archivo con el nombre que
+ * el navegador le pone a la descarga.
+ */
+export async function descargarCsv(evaluacion: string, nombre: string): Promise<void> {
+  const archivo = await pedirArchivo(`${rutaEvaluacion(evaluacion)}/resultados.csv`);
+  const url = URL.createObjectURL(archivo);
+  try {
+    const enlace = document.createElement('a');
+    enlace.href = url;
+    enlace.download = nombre;
+    document.body.append(enlace);
+    enlace.click();
+    enlace.remove();
+  } finally {
+    // Se libera después de que el navegador tomó el archivo.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 }

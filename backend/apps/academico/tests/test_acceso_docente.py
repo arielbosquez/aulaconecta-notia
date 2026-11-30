@@ -60,6 +60,7 @@ def _endpoints(panel, *, intento_id, pregunta_id, alumno_id, ref, alternativa_id
         ),
         ("post", f"{evaluacion}/alumnos/{alumno_id}/sin-nota", {"sin_nota": True}),
         ("post", f"{evaluacion}/publicar-notas", {}),
+        ("get", f"{evaluacion}/resultados.csv", None),
     ]
 
 
@@ -118,6 +119,7 @@ def _sin_cambios(panel):
             Accion.CORRECCION_MODIFICADA,
             Accion.RESULTADO_SIN_NOTA,
             Accion.NOTAS_PUBLICADAS,
+            Accion.DATOS_EXPORTADOS,
         ]
     ).exists()
 

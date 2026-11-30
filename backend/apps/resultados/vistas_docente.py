@@ -9,6 +9,8 @@
   resultado de un alumno como "sin nota".
 - ``POST evaluaciones/{id}/publicar-notas``: publica las notas calculadas.
   Solo entonces el alumno ve la suya (regla 14).
+- ``GET evaluaciones/{id}/resultados.csv``: la planilla de notas, protegida
+  contra inyección de fórmulas (sección 12.6). Queda en la bitácora.
 
 Puntajes, porcentajes, notas y promedios los calcula el servidor (la nota,
 con ``fn_calcular_resultado``): el navegador solo los muestra.
@@ -19,6 +21,7 @@ from string import ascii_uppercase
 
 from django.db import transaction
 from django.db.models import Avg, Count, Q
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound
@@ -39,6 +42,7 @@ from apps.evaluaciones.models import EstadoEvaluacion, Evaluacion, Pregunta
 from apps.rendicion.models import EstadoIntento, EstadoRespuesta, Intento, Respuesta
 from apps.rendicion.vistas import no_encontrado
 
+from .exportacion import armar_csv, decimal_chileno, nombre_de_archivo
 from .models import EstadoResultado, Resultado
 from .servicios import cerrar_vencidos, recalcular_evaluacion
 
@@ -426,3 +430,74 @@ class VistaPublicarNotas(VistaDocente):
         cuerpo = resultados_para_docente(evaluacion, ahora)
         cuerpo["publicados_ahora"] = publicados
         return Response(cuerpo)
+
+
+# --- Exportación CSV (RS-20) ---------------------------------------------------------------
+
+MODALIDADES_CSV = {"NOTIA": "NotIA", "NORMAL": "Normal"}
+INTENTOS_CSV = {
+    EstadoIntento.EN_CURSO: "En curso",
+    EstadoIntento.FINALIZADO: "Terminado",
+    EstadoIntento.EXPIRADO: "Terminó el plazo",
+}
+
+
+class VistaResultadosCsv(VistaDocente):
+    """``GET docente/evaluaciones/{id}/resultados.csv``.
+
+    Lleva el correo institucional, además del nombre, porque es con lo que
+    el colegio identifica a cada alumno en sus propias planillas. No lleva
+    respuestas ni eventos de integridad (sección 13, minimización).
+    """
+
+    def get(self, request, evaluacion_id):
+        evaluacion = evaluacion_del_docente(request, evaluacion_id)
+        ahora = timezone.now()
+        cerrar_vencidos(evaluacion, ahora)
+        estados = dict(EstadoResultado.choices)
+        correos = {
+            str(alumno_id): correo
+            for alumno_id, correo in evaluacion.asignaciones.values_list(
+                "alumno_id", "alumno__correo"
+            )
+        }
+        filas = []
+        for alumno in resultados_para_docente(evaluacion, ahora)["alumnos"]:
+            intento = alumno["intento"]
+            filas.append(
+                [
+                    alumno["apellidos"],
+                    alumno["nombres"],
+                    correos.get(alumno["id"], ""),
+                    MODALIDADES_CSV.get(alumno["modalidad"], alumno["modalidad"]),
+                    (
+                        INTENTOS_CSV.get(intento["estado"], intento["estado"])
+                        if intento
+                        else "No rindió"
+                    ),
+                    estados.get(alumno["estado"], alumno["estado"]),
+                    decimal_chileno(alumno["puntaje_obtenido"]),
+                    decimal_chileno(alumno["puntaje_total"]),
+                    decimal_chileno(alumno["porcentaje"]),
+                    (
+                        decimal_chileno(alumno["nota"])
+                        if alumno["estado"] != EstadoResultado.SIN_NOTA
+                        else ""
+                    ),
+                ]
+            )
+        registrar(
+            Accion.DATOS_EXPORTADOS,
+            actor=request.user,
+            peticion=request,
+            objeto=evaluacion,
+            detalle={"formato": "csv", "filas": len(filas)},
+        )
+        respuesta = HttpResponse(armar_csv(filas), content_type="text/csv; charset=utf-8")
+        respuesta["Content-Disposition"] = (
+            f'attachment; filename="{nombre_de_archivo(evaluacion)}"'
+        )
+        respuesta["Cache-Control"] = "no-store"
+        respuesta["X-Content-Type-Options"] = "nosniff"
+        return respuesta
+

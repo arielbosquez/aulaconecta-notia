@@ -28,4 +28,9 @@ urlpatterns = [
         vistas_docente.VistaPublicarNotas.as_view(),
         name="docente-publicar-notas",
     ),
+    path(
+        "evaluaciones/<uuid:evaluacion_id>/resultados.csv",
+        vistas_docente.VistaResultadosCsv.as_view(),
+        name="docente-resultados-csv",
+    ),
 ]

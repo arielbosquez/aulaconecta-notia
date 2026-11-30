@@ -13,6 +13,7 @@
     anularPregunta,
     contar,
     corregirPregunta,
+    descargarCsv,
     ESTADOS_INTENTO,
     ESTADOS_RESULTADO,
     marcarSinNota,
@@ -42,6 +43,7 @@
   let pendiente: Pendiente | null = $state(null);
   let caja: HTMLDivElement | undefined = $state();
   let ocupado = $state(false);
+  let descargando = $state(false);
   let error = $state('');
   let exito = $state('');
 
@@ -81,6 +83,19 @@
     } finally {
       ocupado = false;
       pendiente = null;
+    }
+  }
+
+  async function exportar(): Promise<void> {
+    if (!datos) return;
+    descargando = true;
+    error = '';
+    try {
+      await descargarCsv(datos.evaluacion.id, 'resultados.csv');
+    } catch (fallo) {
+      error = mensajeDe(fallo);
+    } finally {
+      descargando = false;
     }
   }
 
@@ -166,6 +181,9 @@
           {datos.resumen.por_publicar === 0
             ? 'No hay notas por publicar'
             : `Publicar ${contar(datos.resumen.por_publicar, 'nota', 'notas')}`}
+        </Boton>
+        <Boton variante="secundario" ocupado={descargando} onclick={exportar}>
+          Descargar planilla (CSV)
         </Boton>
       </div>
 
