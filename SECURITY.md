@@ -57,6 +57,6 @@ Hay una brecha cuando alguien accede, modifica, pierde o divulga sin autorizaci�
 ## Controles que ya aplica el repositorio
 
 - `main` está protegida: todo cambio entra por pull request, con aprobación de otro integrante.
-- El CI (`.github/workflows/ci.yml`) bloquea el PR si fallan las pruebas, `ruff`, `bandit`, `pip-audit`, `npm audit`, ESLint o `gitleaks`, que revisa todo el historial en busca de secretos.
+- El CI (`.github/workflows/ci.yml`) bloquea el PR si fallan las pruebas, `ruff`, `bandit`, `pip-audit`, `npm audit`, ESLint, Semgrep o `gitleaks`, que revisa todo el historial en busca de secretos.
 - Las dependencias están fijadas con hash y Dependabot propone sus actualizaciones cada semana.
 - Los requisitos de seguridad y sus pruebas están en `docs/TRAZABILIDAD.md`; el diseño, en `docs/ARQUITECTURA.md`.

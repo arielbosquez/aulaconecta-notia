@@ -73,8 +73,14 @@ jobs:
       - name: Ruff
         run: ruff check .
 
-      - name: Bandit
-        run: bandit -r apps -ll
+      - name: Bandit sobre el código de la aplicación
+        # Todas las reglas, sin omitir ninguna. Las pruebas se revisan en el paso siguiente.
+        run: bandit -r apps config manage.py -x '*/tests/*' -ll
+
+      - name: Bandit sobre las pruebas, sin B101
+        # B101 (assert_used) se omite solo aquí: pytest comprueba con assert.
+        # El resto de las reglas sí se aplica a las pruebas.
+        run: bandit -r apps/*/tests tests conftest.py -s B101 -ll
 
       - name: pip-audit sobre las dependencias fijadas
         # dev.txt incluye todo lo de base.txt, así que se audita lo que va a
@@ -168,6 +174,34 @@ jobs:
 
       - name: Build de Astro y cálculo de los hashes de CSP
         run: npm run build
+
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Descarga el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Semgrep con las reglas de Django, Python, JavaScript, TypeScript, secretos y OWASP Top 10
+        # Imagen oficial de Semgrep, fijada por su digest. El repositorio se
+        # monta en solo lectura, no se envían métricas ni se inicia sesión: las
+        # reglas públicas se descargan del registro. Cualquier hallazgo deja el
+        # trabajo en rojo; los falsos positivos se justifican en docs/HALLAZGOS.md.
+        # docs/reportes/ se excluye: son reportes generados por las herramientas
+        # (por ejemplo, el de ZAP enlaza a http://127.0.0.1), no código.
+        run: >-
+          docker run --rm --volume "$GITHUB_WORKSPACE:/src:ro" --workdir /src
+          "$IMAGEN_SEMGREP"
+          semgrep scan
+          --config p/django --config p/python --config p/javascript
+          --config p/typescript --config p/secrets --config p/owasp-top-ten
+          --exclude docs/reportes
+          --metrics=off --disable-version-check --error
+        env:
+          IMAGEN_SEMGREP: semgrep/semgrep:1.185.0@sha256:67518c174185a2043fdbed16c70631b79209499b3671178e7194379b48295a0d
 
   secretos:
     name: Secretos

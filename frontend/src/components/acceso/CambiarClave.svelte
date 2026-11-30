@@ -97,7 +97,7 @@
           ? 'Tu cuenta tiene una contraseña temporal. Antes de seguir, crea una que solo tú conozcas.'
           : 'Primero confirma tu contraseña actual.'}
       </p>
-      <form class="formulario" onsubmit={seguir} novalidate>
+      <form class="formulario" method="post" onsubmit={seguir} novalidate>
         <Campo
           id="actual"
           etiqueta={temporal ? 'Contraseña temporal' : 'Contraseña actual'}
@@ -120,7 +120,7 @@
     </Tarjeta>
   {:else}
     <Tarjeta titulo="Tu contraseña nueva" paso={2} pasos={2}>
-      <form class="formulario" onsubmit={guardar} novalidate>
+      <form class="formulario" method="post" onsubmit={guardar} novalidate>
         <Campo
           id="nueva"
           etiqueta="Contraseña nueva"

@@ -13,6 +13,11 @@ updates:
       day: monday
       time: "08:00"
       timezone: America/Santiago
+    # H-01: espera 7 días antes de proponer una versión recién publicada, el
+    # tiempo en que suele detectarse un paquete comprometido. Las
+    # actualizaciones de seguridad no esperan: Dependabot no les aplica cooldown.
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     ignore:
       # Django se mantiene en la serie 5.2 LTS: solo recibe parches (5.2.x).
@@ -34,6 +39,11 @@ updates:
       day: monday
       time: "08:00"
       timezone: America/Santiago
+    # H-01: espera 7 días antes de proponer una versión recién publicada, el
+    # tiempo en que suele detectarse un paquete comprometido. Las
+    # actualizaciones de seguridad no esperan: Dependabot no les aplica cooldown.
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       npm:
@@ -48,3 +58,8 @@ updates:
       day: monday
       time: "08:00"
       timezone: America/Santiago
+    # H-01: espera 7 días antes de proponer una versión recién publicada, el
+    # tiempo en que suele detectarse un paquete comprometido. Las
+    # actualizaciones de seguridad no esperan: Dependabot no les aplica cooldown.
+    cooldown:
+      default-days: 7

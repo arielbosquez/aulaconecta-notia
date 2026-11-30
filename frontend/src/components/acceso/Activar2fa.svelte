@@ -111,7 +111,7 @@
   {:else if paso === 2}
     <Tarjeta titulo="Escribe el código" paso={2} pasos={3}>
       <p class="texto-suave">Escribe el código de 6 dígitos que muestra ahora la aplicación.</p>
-      <form class="formulario" onsubmit={confirmar} novalidate>
+      <form class="formulario" method="post" onsubmit={confirmar} novalidate>
         <Campo
           id="codigo"
           etiqueta="Código"

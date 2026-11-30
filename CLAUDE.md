@@ -37,7 +37,7 @@ Antes de trabajar, lee siempre:
 - Frontend: Astro estático con islas Svelte 5 y TypeScript estricto. Fuentes autoalojadas con `@fontsource`. Sin librerías de UI.
 - Base de datos: PostgreSQL 16 o superior (Docker en local, Azure Database for PostgreSQL en producción).
 - Nube: Azure App Service, Blob Storage privado, Key Vault y Azure AI Speech (voces es-CL).
-- CI/CD: GitHub Actions con pruebas, ruff, Bandit, pip-audit, npm audit y gitleaks como compuertas.
+- CI/CD: GitHub Actions con pruebas, ruff, Bandit, pip-audit, npm audit, Semgrep y gitleaks como compuertas.
 
 ## Estructura
 
@@ -77,7 +77,9 @@ pytest
 # y una vez python -m playwright install chromium
 pytest -m e2e
 ruff check .
-bandit -r apps -ll
+# Bandit dos veces: la aplicación con todas las reglas y las pruebas sin B101 (assert)
+bandit -r apps config manage.py -x '*/tests/*' -ll
+bandit -r (Resolve-Path apps/*/tests -Relative) tests conftest.py -s B101 -ll
 pip-audit
 
 # Frontend (desde frontend/)
