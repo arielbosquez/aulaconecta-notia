@@ -65,3 +65,23 @@ def rendir(evaluacion: Evaluacion, alumno: Usuario, *, correctas: int, pasar_el_
         respuesta = responder(navegador, intento_id, cuerpo["pregunta"]["ref"], elegida["id"])
         assert respuesta.status_code == 200, respuesta.content
     return intento_id
+
+
+def terminar_sin_tiempo(intento_id) -> None:
+    """Termina el intento como si al alumno se le hubiera acabado el tiempo en lo que faltaba.
+
+    Es lo que dejaría el motor tras una desconexión larga: lo no respondido
+    queda SIN_TIEMPO y el resultado se calcula al finalizar.
+    """
+    from django.db import transaction
+    from django.utils import timezone
+
+    from apps.rendicion import motor
+    from apps.rendicion.models import EstadoIntento, EstadoRespuesta, Intento
+
+    with transaction.atomic():
+        intento = Intento.objects.select_for_update().get(pk=intento_id)
+        intento.respuestas.exclude(estado=EstadoRespuesta.RESPONDIDA).update(
+            estado=EstadoRespuesta.SIN_TIEMPO, presentada_en=None
+        )
+        motor.finalizar(intento, EstadoIntento.FINALIZADO, timezone.now())

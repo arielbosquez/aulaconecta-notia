@@ -27,15 +27,18 @@ from apps.evaluaciones.tests.fabricas import (
     crear_evaluacion,
     sesion_de,
 )
+from apps.integridad.models import EventoIntegridad, TipoEvento
+from apps.rendicion.models import EstadoIntento, EstadoRespuesta, Intento, Respuesta
 
-from .ayudantes import UUID_INEXISTENTE, preparar_panel, rendir
+from .ayudantes import UUID_INEXISTENTE, preparar_panel, rendir, terminar_sin_tiempo
 
 pytestmark = pytest.mark.django_db
 
 
-def _endpoints(panel, *, intento_id, pregunta_id, alumno_id):
+def _endpoints(panel, *, intento_id, pregunta_id, alumno_id, ref):
     """(método, ruta, cuerpo) de cada endpoint del docente que toca un objeto."""
     evaluacion = f"/api/docente/evaluaciones/{panel.evaluacion.id}"
+    intento = f"/api/docente/intentos/{intento_id}"
     return [
         ("get", f"{evaluacion}/asignaciones", None),
         (
@@ -43,17 +46,28 @@ def _endpoints(panel, *, intento_id, pregunta_id, alumno_id):
             f"{evaluacion}/asignaciones",
             {"asignaciones": [{"alumno": alumno_id, "modalidad": Modalidad.NORMAL}]},
         ),
+        ("get", f"{evaluacion}/alertas", None),
+        ("get", intento, None),
+        ("post", f"{intento}/revisar", {}),
+        ("post", f"{intento}/reabrir", {"respuestas": [ref]}),
     ]
 
 
 @pytest.fixture
 def escenario():
     panel = preparar_panel(alumnos=2)
-    intento_id = rendir(panel.evaluacion, panel.alumnos[0], correctas=2)
+    intento_id = rendir(panel.evaluacion, panel.alumnos[0], correctas=1, pasar_el_resto=True)
+    terminar_sin_tiempo(intento_id)
+    EventoIntegridad.objects.create(intento_id=intento_id, tipo=TipoEvento.INTENTO_COPIAR)
+    ref = str(
+        Respuesta.objects.filter(intento_id=intento_id, estado=EstadoRespuesta.SIN_TIEMPO)
+        .first()
+        .id
+    )
     pregunta_id = str(panel.evaluacion.preguntas.order_by("orden").first().id)
     alumno_id = str(panel.alumnos[1].id)
     endpoints = _endpoints(
-        panel, intento_id=intento_id, pregunta_id=pregunta_id, alumno_id=alumno_id
+        panel, intento_id=intento_id, pregunta_id=pregunta_id, alumno_id=alumno_id, ref=ref
     )
     return panel, endpoints
 
@@ -69,7 +83,12 @@ def _sin_cambios(panel):
     """Nada de lo que las peticiones rechazadas podrían haber cambiado, cambió."""
     asignacion = AsignacionPrueba.objects.get(evaluacion=panel.evaluacion, alumno=panel.alumnos[1])
     assert asignacion.modalidad == Modalidad.NOTIA
-    assert not RegistroAuditoria.objects.filter(accion=Accion.MODALIDAD_ASIGNADA).exists()
+    intento = Intento.objects.get(evaluacion=panel.evaluacion, alumno=panel.alumnos[0])
+    assert intento.estado == EstadoIntento.FINALIZADO
+    assert not EventoIntegridad.objects.filter(intento=intento, revisado=True).exists()
+    assert not RegistroAuditoria.objects.filter(
+        accion__in=[Accion.MODALIDAD_ASIGNADA, Accion.INTENTO_REABIERTO]
+    ).exists()
 
 
 def test_el_docente_dueno_puede_usar_todos_los_endpoints(escenario):
@@ -119,6 +138,7 @@ def test_un_identificador_inexistente_responde_igual_y_no_se_registra(escenario)
             *[str(i) for i in panel.evaluacion.intentos.values_list("id", flat=True)],
             *[str(p) for p in panel.evaluacion.preguntas.values_list("id", flat=True)],
             *[str(a.id) for a in panel.alumnos],
+            *[str(r) for r in Respuesta.objects.values_list("id", flat=True)],
         ):
             falsa = falsa.replace(real, UUID_INEXISTENTE)
         rutas_falsas.add(falsa)
