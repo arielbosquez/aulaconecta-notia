@@ -51,4 +51,28 @@ class EsAlumno(BasePermission):
         return False
 
 
+class EsDocente(BasePermission):
+    """Solo docentes (sección 10). Se usa junto con ``SesionCompleta``.
+
+    Un alumno o un administrador que llama a un endpoint del panel docente
+    recibe 403 y queda en la bitácora (con límite de frecuencia). La sesión
+    completa de un docente implica que ya verificó su segundo factor: con la
+    sola contraseña nunca recibe una (sección 8.1).
+    """
+
+    def has_permission(self, request, view) -> bool:
+        from apps.auditoria.servicios import registrar_acceso_denegado
+
+        from .models import Rol
+
+        usuario = request.user
+        if not (usuario and usuario.is_authenticated):
+            return False
+        if usuario.rol == Rol.DOCENTE:
+            return True
+        registrar_acceso_denegado(request, motivo="rol_no_permitido")
+        return False
+
+
 PERMISOS_DEL_ALUMNO = [SesionCompleta, EsAlumno]
+PERMISOS_DEL_DOCENTE = [SesionCompleta, EsDocente]
