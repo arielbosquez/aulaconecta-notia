@@ -687,3 +687,43 @@ Azure es PaaS: Microsoft protege la infraestructura física, la red de sus centr
 ### 18.4 Costo y apagado
 
 Costo estimado (precios de lista de `brazilsouth`, USD/mes): PostgreSQL B1ms ≈ 25,6 + 32 GB de disco ≈ 7,0; App Service B1 ≈ 14,6; Log Analytics ≈ 0 (los primeros 5 GB al mes son gratis); Storage y Key Vault < 0,5; Speech F0 gratis. Total ≈ 47 USD/mes. Para no consumir crédito fuera de las presentaciones, el README trae los comandos para detener PostgreSQL y bajar el plan a F1 (gratis), y para volver a encenderlos.
+
+### 18.5 Cifrado en reposo y en tránsito: evidencia (PR 5.3)
+
+Comprobado el 09-12-2026 con `az` y con conexiones reales a la URL pública. Captura: "Azure - Cifrado en reposo y en tránsito de PostgreSQL, Storage, Key Vault y App Service" (Informe 3).
+
+| Capa | En reposo | En tránsito | Cómo se comprobó |
+| --- | --- | --- | --- |
+| PostgreSQL `psql-notia-515e00` | Cifrado del servidor con llaves administradas por Microsoft (`dataEncryption.type = SystemManaged`, AES-256), también los respaldos | `require_secure_transport = on`, `ssl_min_protocol_version = TLSv1.2`; Django con `sslmode=require`; `notia_app` entra con TLSv1.3 y una conexión sin TLS se rechaza (PR 5.2) | `az postgres flexible-server show` y `parameter show` |
+| Blob Storage `stnotia515e00` | Cifrado del servicio con llaves de Microsoft (`keySource = Microsoft.Storage`, blob y archivos habilitados) | Solo HTTPS (`enableHttpsTrafficOnly = true`), TLS 1.2 mínimo; sin acceso anónimo ni llaves compartidas: la app entra con su identidad administrada | `az storage account show` |
+| Key Vault `kv-notia-515e00` | Secretos cifrados por el servicio; RBAC, soft delete de 90 días y purge protection | Solo HTTPS con TLS 1.2 o superior (propio del servicio) | `az keyvault show` |
+| App Service `app-notia-515e00` | Sin datos propios: el paquete no lleva secretos (sección 18.3) | `httpsOnly = true` (HTTP responde 301 a HTTPS), `minTlsVersion = 1.2` también en SCM, FTP deshabilitado, HSTS de un año con `preload` | `az webapp show` / `config show`, `curl -I` y handshakes con Python `ssl`: TLS 1.3 (`TLS_AES_256_GCM_SHA384`) y TLS 1.2 (`ECDHE-RSA-AES256-GCM-SHA384`) aceptados; TLS 1.1 y 1.0 rechazados |
+| Datos sensibles de la aplicación | Secreto TOTP del 2FA cifrado con **Fernet** (AES-128-CBC + HMAC-SHA256) con `MFA_ENCRYPTION_KEY`, que vive en Key Vault (`apps/cuentas/mfa.py`, `test_el_secreto_se_guarda_cifrado_con_fernet`); contraseñas y códigos de recuperación con Argon2id (RS-01, RS-06) | Tokens solo en cookies `Secure` | Pruebas automatizadas |
+
+Las llaves de cifrado en reposo son las administradas por Microsoft. Usar llaves propias (CMK en Key Vault) exige una identidad administrada en PostgreSQL y en Storage, y rotarlas; no se justifica para la demo, y queda como mejora si NotIA pasara a producción real con datos de alumnos.
+
+### 18.6 Registros en Log Analytics (PR 5.3)
+
+La aplicación escribe JSON por stdout (sección 12.8) y App Service lo envía a `log-notia` como `AppServiceConsoleLogs`; las peticiones HTTP llegan como `AppServiceHTTPLogs`. Consulta que muestra los registros de la app sin datos personales (ni IP ni correo), con su nivel y su origen:
+
+```kusto
+AppServiceConsoleLogs
+| where TimeGenerated > ago(2d)
+| extend app = parse_json(ResultDescription)
+| where isnotempty(app.nivel)
+| project TimeGenerated, nivel = tostring(app.nivel), origen = tostring(app.origen),
+          mensaje = substring(tostring(app.mensaje), 0, 90)
+| order by TimeGenerated desc
+| take 12
+```
+
+Y el resumen de disponibilidad y latencia que usa `docs/NIVEL_DE_SERVICIO.md`:
+
+```kusto
+AppServiceHTTPLogs
+| where TimeGenerated > ago(2d)
+| summarize peticiones = count(), p95_ms = percentile(TimeTaken, 95) by ScStatus
+| order by peticiones desc
+```
+
+Se ejecutan en el portal (Log Analytics → Registros) o con `az monitor log-analytics query -w <id del área de trabajo> --analytics-query "<consulta>"`. Captura: "Azure - Consulta de Log Analytics con los registros JSON de la app y el resumen HTTP" (Informe 3). El 09-12-2026 la primera devolvió advertencias de `django.request` (401 de sesiones vencidas y 404 de `/favicon.ico`), sin trazas, contraseñas ni tokens; la segunda, 344 respuestas 200 con p95 de 383 ms en dos días.
