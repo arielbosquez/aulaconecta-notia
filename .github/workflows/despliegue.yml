@@ -1,0 +1,138 @@
+# NotIA · Despliegue en Azure App Service (PR 5.2)
+#
+# Cuándo corre:
+#   - En cada push a main (es decir, al integrar un PR).
+#   - A mano, desde la pestaña Actions (workflow_dispatch), sobre main.
+#   En los dos casos, primero ejecuta el CI completo (ci.yml, como workflow
+#   reutilizable) sobre ese mismo commit, y solo si pasa construye y despliega.
+#
+# Cómo se protege:
+#   - El trabajo que despliega usa el entorno de GitHub "produccion", que exige
+#     la aprobación manual de un integrante antes de empezar.
+#   - Entra a Azure con OIDC: GitHub emite un token de corta duración que
+#     Azure acepta solo para este repositorio y este entorno (credencial
+#     federada). No hay contraseñas ni secretos de larga duración guardados.
+#   - La identidad de GitHub solo tiene el rol Website Contributor sobre la
+#     Web App: no puede leer Key Vault, la base de datos ni el Storage.
+#   - Todas las acciones están fijadas por SHA y los permisos son mínimos.
+#
+# Variables del entorno "produccion" (no son secretos; las configura el equipo
+# en Settings → Environments → produccion → Environment variables):
+#   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID y AZURE_WEBAPP_NAME.
+name: Despliegue
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Por omisión, ningún permiso: cada trabajo pide solo lo que usa.
+permissions: {}
+
+# Un despliegue a la vez; uno nuevo espera a que termine el anterior.
+concurrency:
+  group: despliegue-produccion
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI
+    # Las mismas compuertas que un PR: pruebas, analizadores y secretos.
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  construir:
+    name: Construir el paquete
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Descarga el código (el mismo commit que pasó el CI)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instala Node.js 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Compila el frontend y calcula los hashes de CSP
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Instala Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Arma el paquete (lista cerrada de archivos, sin .env ni pruebas)
+        run: python infra/empaquetar.py --salida notia.zip
+
+      - name: Guarda el paquete para el trabajo de despliegue
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paquete-notia
+          path: notia.zip
+          retention-days: 7
+          if-no-files-found: error
+
+  desplegar:
+    name: Desplegar en Azure
+    needs: construir
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Exige la aprobación manual configurada en el entorno.
+    environment:
+      name: produccion
+      url: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net
+    permissions:
+      # id-token: para pedir el token OIDC que Azure canjea por acceso.
+      id-token: write
+      contents: read
+    steps:
+      - name: Recupera el paquete
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: paquete-notia
+
+      - name: Inicia sesión en Azure con OIDC (sin secretos)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Despliega el paquete en App Service
+        # La autenticación básica está deshabilitada en la Web App: el
+        # despliegue usa el token de Entra ID de azure/login.
+        uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3.0.8
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          package: notia.zip
+
+      - name: Comprueba que la aplicación responde
+        env:
+          URL_APP: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net
+        run: |
+          for intento in $(seq 1 30); do
+            if curl --fail --silent --show-error --max-time 20 --output /dev/null "$URL_APP/"; then
+              echo "La aplicación responde."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "La aplicación no respondió después del despliegue." >&2
+          exit 1
+
+      - name: Cierra la sesión de Azure
+        if: always()
+        run: az logout || true
