@@ -1,0 +1,14 @@
+# Lo que nunca entra a una imagen de Docker construida desde backend/
+# (la de la prueba de carga, tests/carga/Dockerfile). Sobre todo, backend/.env.
+.env
+.env.*
+.venv/
+venv/
+privado/
+frontend_dist/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
