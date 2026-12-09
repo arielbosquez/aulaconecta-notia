@@ -14,6 +14,8 @@ Especificación técnica del sistema NotIA para AulaConecta (Desarrollo Seguro C
 
 **Fuera de alcance.** Portal de notas, asistencia, justificativos e informes para apoderados. Aplicación móvil. Correo electrónico (no hay envío de correos; las contraseñas las restablece el administrador).
 
+**Estado de la implementación (Sumativa 3, `v1.0.0`, 09-12-2026).** Están implementados CU-01 a CU-08 y, del panel docente, CU-11 a CU-14 (PR 3.4 a 3.6). **No se implementaron** CU-09 y CU-10 (API de evaluaciones, imágenes y editor, PR 3.1 a 3.3) ni CU-15 a CU-17 (Fase 4). Lo que esta especificación describe para ellos, incluidos los endpoints `admin/*` de la sección 9 y `docs/PRIVACIDAD.md`, es diseño, no código existente. En su lugar, `cargar_demo` crea los datos de demostración y `restablecer_demo` restablece las contraseñas de las cuentas demo (sección 17). El detalle por fase está en `docs/PLAN_DESARROLLO.md`.
+
 **Supuestos.** Las pruebas se rinden en la sala, en los computadores del colegio, con audífonos y en Chrome, Edge o Firefox de escritorio. Se esperan hasta 400 alumnos rindiendo al mismo tiempo.
 
 **Limitaciones aceptadas** (deben quedar escritas en la documentación, no se intenta resolverlas con trucos):
@@ -643,7 +645,7 @@ Agrega también `dependabot.yml` (pip, npm y GitHub Actions, semanal), `pull_req
 
 - `README.md`: ya existe en el repositorio; se amplía, no se reemplaza. Debe explicar qué es NotIA, arquitectura en una imagen o diagrama Mermaid, requisitos previos, cómo levantar todo en Windows con Docker Desktop paso a paso, variables de entorno, comandos de pruebas y análisis, cómo cargar los datos de demostración y flujo de ramas y PR con AB#.
 - `SECURITY.md`: versiones soportadas, cómo reportar vulnerabilidades, tiempos de respuesta y procedimiento ante brechas.
-- `docs/ARQUITECTURA.md` (este documento), `docs/TRAZABILIDAD.md`, `docs/PRIVACIDAD.md` y `docs/diagramas/` con el diagrama de clases y el de arquitectura en Mermaid, actualizados con el modelo real.
+- `docs/ARQUITECTURA.md` (este documento), `docs/TRAZABILIDAD.md`, `docs/PRIVACIDAD.md` y `docs/diagramas/` con el diagrama de clases y el de arquitectura en Mermaid, actualizados con el modelo real. Estado al 09-12-2026: `docs/PRIVACIDAD.md` no existe todavía (llega con el PR 4.3, Fase 4, que quedó fuera de alcance), y `docs/diagramas/` solo tiene el diagrama de arquitectura (`arquitectura.png`). Además existen `docs/HALLAZGOS.md`, `docs/NIVEL_DE_SERVICIO.md`, `docs/PRUEBA_DE_CARGA.md`, `docs/RESPALDO.md` y `docs/MASVS.md`.
 - Comando `python manage.py cargar_demo` que crea, con datos ficticios, un administrador, dos docentes, un curso, diez alumnos con consentimiento registrado (uno con modalidad NORMAL), una evaluación publicada de 5 preguntas con audios (con el proveedor configurado) y muestra en la consola las contraseñas temporales una sola vez. Sin opciones, solo funciona con la configuración de desarrollo; con `--pedir-contrasenas` (PR 5.2) también con la de producción, pide en la terminal una contraseña por grupo (administración, docentes y alumnos) con `getpass`, la valida con la política de cada rol y nunca la muestra. Implementado en el PR 2.6 (`apps/core/management/commands/cargar_demo.py`): todo se carga en una transacción, así que si el proveedor de voz falla no queda nada a medias ni se muestran contraseñas; del proveedor muestra solo su nombre, y si los datos ya existen no hace nada.
 
 ---
