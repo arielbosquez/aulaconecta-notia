@@ -8,7 +8,7 @@ que si no existieran, y el intento queda en la bitácora como acceso denegado.
 import logging
 from decimal import Decimal
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Count
 from django.utils import timezone
 from rest_framework import serializers, status
@@ -138,6 +138,22 @@ class VistaEvaluacionesDelAlumno(VistaAlumno):
                 }
             )
         return Response({"resultados": resultados})
+
+
+class VistaBuscarEvaluaciones(VistaAlumno):
+    """``GET alumno/evaluaciones/buscar?titulo=``: DEMO INSEGURA, no se integra.
+
+    Arma la consulta concatenando lo que escribe el alumno (inyección SQL).
+    Existe solo para mostrar que Bandit y Semgrep bloquean el PR en el CI.
+    """
+
+    def get(self, request):
+        titulo = request.GET.get("titulo", "")
+        consulta = f"SELECT id, titulo FROM evaluaciones_evaluacion WHERE titulo LIKE '%{titulo}%'"
+        with connection.cursor() as cursor:
+            cursor.execute(consulta)
+            filas = cursor.fetchall()
+        return Response({"resultados": [{"id": str(f[0]), "titulo": f[1]} for f in filas]})
 
 
 # --- Iniciar -----------------------------------------------------------------------------

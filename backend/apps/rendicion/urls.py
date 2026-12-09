@@ -5,6 +5,11 @@ from . import vistas
 urlpatterns = [
     path("evaluaciones", vistas.VistaEvaluacionesDelAlumno.as_view(), name="alumno-evaluaciones"),
     path(
+        "evaluaciones/buscar",
+        vistas.VistaBuscarEvaluaciones.as_view(),
+        name="alumno-evaluaciones-buscar",
+    ),
+    path(
         "evaluaciones/<uuid:evaluacion_id>/iniciar",
         vistas.VistaIniciar.as_view(),
         name="alumno-iniciar",
