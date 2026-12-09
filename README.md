@@ -182,6 +182,74 @@ Cada pull request y cada push a `main` ejecutan `.github/workflows/ci.yml`, con 
 
 Si un trabajo falla, el PR no se puede integrar. El CI no usa secretos: su base de datos es temporal y sus contraseñas son valores de prueba escritos en el propio workflow.
 
+## Despliegue en Azure
+
+NotIA corre en Azure App Service (Linux, Python 3.12), con Azure Database for PostgreSQL, Blob Storage privado, Key Vault, Azure AI Speech y Log Analytics, todo en el grupo `rg-notia` de la región `brazilsouth`. El detalle de qué protege Azure y qué protegemos nosotros está en la sección "Despliegue en Azure" de [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+
+### Despliegue normal (GitHub Actions)
+
+`.github/workflows/despliegue.yml` se ejecuta después de cada push a `main`, solo si el CI de ese commit pasó (también se puede lanzar a mano desde **Actions → Despliegue → Run workflow**):
+
+1. Compila el frontend (`npm ci` y `npm run build`, que calcula los hashes de CSP).
+2. Arma el paquete con `infra/empaquetar.py`: una lista cerrada de archivos, sin `backend/.env`, sin el entorno virtual y sin pruebas.
+3. Espera la **aprobación manual** del entorno `produccion` de GitHub.
+4. Entra a Azure con **OIDC** (sin contraseñas guardadas) y despliega en App Service. La identidad de GitHub solo tiene el rol Website Contributor sobre la Web App.
+5. Comprueba que la aplicación responda.
+
+En cada inicio, App Service ejecuta `backend/arranque.sh`: revisa la configuración (`check --deploy`), aplica las migraciones con `notia_owner`, borra esa contraseña del entorno y arranca gunicorn con `notia_app`.
+
+Lo que el equipo configura una vez en GitHub (**Settings → Environments → produccion**): los revisores obligatorios y las variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` y `AZURE_WEBAPP_NAME`. No son secretos: identifican la identidad administrada `id-notia-github-despliegue` (el tenant de INACAP no permite crear app registrations), cuya credencial federada solo acepta tokens de este repositorio y de ese entorno. La crea `infra/configurar_github_oidc.ps1`.
+
+### Crear la infraestructura desde cero
+
+Desde la raíz, en PowerShell, con `az login` hecho y Docker Desktop abierto. Los scripts de `infra/` son idempotentes y no contienen secretos: los generan en memoria y los guardan directo en Key Vault, sin mostrarlos.
+
+```powershell
+# 1. Recursos (tu IP pública solo para la carga inicial de la base)
+$ip = (Invoke-RestMethod https://api.ipify.org).Trim()
+.\infra\crear_recursos.ps1 -IpTemporal $ip
+
+# 2. Secretos en Key Vault y variables de la Web App (referencias de Key Vault)
+.\infra\configurar_app.ps1
+
+# 3. Roles, permisos y migraciones (psql en un contenedor temporal)
+.\infra\preparar_bd.ps1
+
+# 4. Datos de demostración: en tu propia ventana de PowerShell, porque pide
+#    las contraseñas sin mostrarlas
+powershell -ExecutionPolicy Bypass -File .\infra\cargar_demo_azure.ps1
+
+# 5. Quitar la regla temporal de tu IP
+az postgres flexible-server firewall-rule delete -g rg-notia -s psql-notia-515e00 -n ip-temporal-instalacion --yes
+```
+
+### Desplegar a mano (por ejemplo, el primer despliegue)
+
+```powershell
+cd frontend; npm ci; npm run build; cd ..
+python infra/empaquetar.py --salida notia.zip
+az webapp deploy -g rg-notia -n app-notia-515e00 --src-path notia.zip --type zip
+```
+
+### Registros
+
+Los registros de la aplicación (JSON, sin contraseñas, tokens ni respuestas) y de HTTP van a Log Analytics (`log-notia`, 30 días). Para verlos en vivo: `az webapp log tail -g rg-notia -n app-notia-515e00`.
+
+### Detener y volver a encender (para no gastar crédito)
+
+```powershell
+# Detener: la base deja de cobrar cómputo (Azure la vuelve a encender sola a los 7 días)
+# y el plan baja a F1, que es gratis. Always On no existe en F1.
+az postgres flexible-server stop -g rg-notia -n psql-notia-515e00
+az webapp config set -g rg-notia -n app-notia-515e00 --always-on false
+az appservice plan update -g rg-notia -n plan-notia --sku F1
+
+# Encender
+az appservice plan update -g rg-notia -n plan-notia --sku B1
+az webapp config set -g rg-notia -n app-notia-515e00 --always-on true
+az postgres flexible-server start -g rg-notia -n psql-notia-515e00
+```
+
 ## Seguridad
 
 Para reportar una vulnerabilidad, y para saber qué hacer ante una brecha, lee [SECURITY.md](SECURITY.md). El diseño de seguridad está en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) y la relación entre requisitos y pruebas, en [docs/TRAZABILIDAD.md](docs/TRAZABILIDAD.md).
