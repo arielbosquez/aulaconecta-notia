@@ -152,6 +152,51 @@ def usuario_sin_guardar(dominio: str, correo: str, nombres: str, rol: str) -> Us
     return Usuario(correo=f"{correo}@{dominio}", nombres=nombres, apellidos="Demo", rol=rol)
 
 
+def pedir_contrasenas_por_grupo(
+    usuarios_por_rol: dict[str, list[Usuario]], errores, si_falla: str
+) -> dict[str, str]:
+    """Pide una contraseña por grupo (rol), sin mostrarla, y la valida para cada cuenta.
+
+    La comparten ``cargar_demo --pedir-contrasenas`` y ``restablecer_demo``.
+    Exige una terminal interactiva, la confirmación de cada contraseña, que
+    cada grupo tenga una distinta y que cumpla la política de cada cuenta del
+    grupo (largo mínimo por rol incluido). Los grupos sin cuentas se omiten.
+    Devuelve ``{rol: contraseña}``; nunca la escribe en ninguna parte.
+    """
+    if not es_terminal_interactiva():
+        raise CommandError(
+            "Las contraseñas necesitan una terminal interactiva: las escribe una persona y "
+            "nunca llegan por un archivo ni por una tubería."
+        )
+    claves: dict[str, str] = {}
+    for rol, grupo in GRUPOS_DE_CONTRASENA:
+        usuarios = usuarios_por_rol.get(rol) or []
+        if not usuarios:
+            continue
+        for _ in range(INTENTOS_POR_CONTRASENA):
+            clave = pedir_en_secreto(f"Contraseña para las cuentas de {grupo}: ")
+            if clave != pedir_en_secreto("Repítela: "):
+                errores.write("Las contraseñas no coinciden. Inténtalo de nuevo.")
+                continue
+            if clave in claves.values():
+                errores.write("Usa una contraseña distinta para cada grupo.")
+                continue
+            try:
+                for usuario in usuarios:
+                    validate_password(clave, usuario)
+            except ValidationError as error:
+                # Los mensajes de la política nunca incluyen la contraseña.
+                errores.write(" ".join(error.messages))
+                continue
+            claves[rol] = clave
+            break
+        else:
+            raise CommandError(
+                f"No se ingresó una contraseña válida para las cuentas de {grupo}. {si_falla}"
+            )
+    return claves
+
+
 def nueva_contrasena(usuario: Usuario) -> str:
     """Una contraseña temporal aleatoria que cumple la política del rol del usuario."""
     for grupos in range(GRUPOS, MAXIMO_GRUPOS + 1):
@@ -223,42 +268,16 @@ class Command(BaseCommand):
     # --- Contraseñas escritas por la persona ------------------------------------------
 
     def _pedir_contrasenas(self, dominio: str) -> dict[str, str]:
-        """Pide una contraseña por grupo, sin mostrarla, y la valida para cada cuenta."""
-        if not es_terminal_interactiva():
-            raise CommandError(
-                "--pedir-contrasenas necesita una terminal interactiva: las contraseñas las "
-                "escribe una persona y nunca llegan por un archivo ni por una tubería."
-            )
-        claves: dict[str, str] = {}
-        for rol, grupo in GRUPOS_DE_CONTRASENA:
-            usuarios = [
+        """Pide una contraseña por grupo para las cuentas que se van a crear."""
+        usuarios_por_rol = {
+            rol: [
                 usuario_sin_guardar(dominio, correo, nombres, rol_cuenta)
                 for correo, nombres, rol_cuenta in PERSONAL + ALUMNADO
                 if rol_cuenta == rol
             ]
-            for _ in range(INTENTOS_POR_CONTRASENA):
-                clave = pedir_en_secreto(f"Contraseña para las cuentas de {grupo}: ")
-                if clave != pedir_en_secreto("Repítela: "):
-                    self.stderr.write("Las contraseñas no coinciden. Inténtalo de nuevo.")
-                    continue
-                if clave in claves.values():
-                    self.stderr.write("Usa una contraseña distinta para cada grupo.")
-                    continue
-                try:
-                    for usuario in usuarios:
-                        validate_password(clave, usuario)
-                except ValidationError as error:
-                    # Los mensajes de la política nunca incluyen la contraseña.
-                    self.stderr.write(" ".join(error.messages))
-                    continue
-                claves[rol] = clave
-                break
-            else:
-                raise CommandError(
-                    f"No se ingresó una contraseña válida para las cuentas de {grupo}. "
-                    "No se cargó nada."
-                )
-        return claves
+            for rol, _ in GRUPOS_DE_CONTRASENA
+        }
+        return pedir_contrasenas_por_grupo(usuarios_por_rol, self.stderr, "No se cargó nada.")
 
     # --- Carga -----------------------------------------------------------------------
 
