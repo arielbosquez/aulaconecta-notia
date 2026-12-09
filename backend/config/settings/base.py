@@ -158,7 +158,12 @@ SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 
 # Hashes SHA-256 de los scripts y estilos en línea del build de Astro. Los
 # genera frontend/scripts/hash-csp.mjs y el middleware los lee al arrancar.
-CSP_ARCHIVO_HASHES = BASE_DIR.parent / "frontend" / "csp-hashes.json"
+# En el repositorio están en frontend/; en el paquete que se despliega en
+# Azure, junto al backend (CSP_ARCHIVO_HASHES lo indica). Si el archivo no
+# existe, la política queda sin hashes: lo seguro.
+CSP_ARCHIVO_HASHES = Path(
+    leer("CSP_ARCHIVO_HASHES", defecto=str(BASE_DIR.parent / "frontend" / "csp-hashes.json"))
+)
 
 # --- Pantallas: el build de Astro (sección 3, "Mismo origen") ---
 # WhiteNoise sirve los archivos de frontend/dist en la raíz del sitio, y la
@@ -262,6 +267,10 @@ LOGGING = {
         # registra apps/voz/azure.py, sin la llave ni el texto.
         "httpx": {"level": "WARNING"},
         "httpcore": {"level": "WARNING"},
+        # Las librerías de Azure (Blob Storage e identidad administrada) anotan
+        # en INFO cada petición con su URL y sus cabeceras, y cada intento de
+        # obtener un token. Solo se registran sus advertencias y errores.
+        "azure": {"level": "WARNING"},
     },
 }
 

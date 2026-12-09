@@ -29,6 +29,12 @@ DATABASES["default"]["OPTIONS"]["sslmode"] = leer_opcion(
     "DB_SSLMODE", opciones=("require", "verify-ca", "verify-full"), defecto="require"
 )
 
+# En Azure la base está en otro servidor y cada conexión nueva negocia TLS:
+# cada worker reutiliza su conexión hasta 60 segundos y la comprueba antes de
+# usarla, para no fallar si Azure la cerró (mantenimiento o reinicio).
+DATABASES["default"]["CONN_MAX_AGE"] = 60
+DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
+
 # HTTPS obligatorio. App Service termina TLS y avisa con esta cabecera.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = True
