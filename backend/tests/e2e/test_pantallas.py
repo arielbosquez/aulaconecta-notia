@@ -23,7 +23,7 @@ CLAVE = "Ferrocarril-Azul-77"
 NUEVA = "Glaciar-Naranjo-58"
 GENERICO = "Correo o contraseña incorrectos, o la cuenta está bloqueada temporalmente."
 
-PROTEGIDAS = ["/", "/cambiar-clave/", "/seguridad/2fa/", "/alumno/"]
+PROTEGIDAS = ["/", "/cambiar-clave/", "/seguridad/2fa/", "/alumno/", "/docente/"]
 
 
 def _admin():
@@ -197,7 +197,7 @@ def test_login_de_docente_con_2fa(pagina, servidor):
 
     pagina.get_by_role("textbox", name="Código", exact=True).fill(totp.now())
     pagina.get_by_role("button", name="Verificar").click()
-    pagina.wait_for_url(f"{servidor}/")
+    pagina.wait_for_url(f"{servidor}/docente/")
     expect(pagina.get_by_role("heading", name="Hola, Docente Demo")).to_be_visible()
 
 
@@ -241,7 +241,7 @@ def test_primer_ingreso_del_docente_cambia_la_clave_y_activa_el_2fa(pagina, serv
     pagina.get_by_label("Guardé mis códigos en un lugar seguro.").check()
     continuar.click()
 
-    pagina.wait_for_url(f"{servidor}/")
+    pagina.wait_for_url(f"{servidor}/docente/")
     expect(pagina.get_by_role("heading", name="Hola, Docente Demo")).to_be_visible()
     docente = Usuario.objects.get(correo="docente.demo@aulaconecta.cl")
     assert docente.mfa_habilitado

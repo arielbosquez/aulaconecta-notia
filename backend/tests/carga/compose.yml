@@ -1,0 +1,160 @@
+# NotIA · Entorno de la prueba de carga local (PR 5.3). No se usa en Azure.
+#
+# Lo levanta y lo baja tests/carga/ejecutar_carga.ps1, que genera para cada
+# ejecución todas las contraseñas y llaves en la memoria de la terminal (nunca
+# en archivos) y las quita al terminar. Sin esas variables, compose se niega a
+# arrancar. Es un proyecto aparte ("notia-carga"): no toca la base de
+# desarrollo de docker-compose.yml ni su volumen.
+#
+# Lo más parecido a producción que se puede tener en un computador:
+#
+#   carga-db       PostgreSQL 17 con TLS obligatorio para la app, 1 CPU y 2 GB
+#                  (Azure: Flexible Server Burstable B1ms, 1 vCore y 2 GiB).
+#                  Datos en memoria (tmpfs): desaparecen al bajar el entorno.
+#   carga-app      La aplicación con backend/arranque.sh y gunicorn.conf.py sin
+#                  cambios (3 workers síncronos), 1 CPU y 1,75 GB
+#                  (Azure: App Service B1, 1 núcleo y 1,75 GB). Para simular
+#                  un plan mayor se cambian CPU, memoria y workers.
+#   carga-proxy    Caddy, que termina HTTPS como el front-end de App Service.
+#   carga-locust   Locust 2.48, que simula a los alumnos.
+#
+# Ningún servicio publica puertos en el computador: todo ocurre en la red
+# interna de Docker.
+name: notia-carga
+
+x-entorno-app: &entorno-app
+  DJANGO_SETTINGS_MODULE: tests.carga.ajustes
+  DJANGO_SECRET_KEY: ${CARGA_DJANGO_SECRET_KEY:?Ejecuta tests/carga/ejecutar_carga.ps1}
+  JWT_SIGNING_KEY: ${CARGA_JWT_SIGNING_KEY:?Ejecuta tests/carga/ejecutar_carga.ps1}
+  MFA_ENCRYPTION_KEY: ${CARGA_MFA_ENCRYPTION_KEY:?Ejecuta tests/carga/ejecutar_carga.ps1}
+  ALLOWED_HOSTS: carga-proxy
+  CSRF_TRUSTED_ORIGINS: https://carga-proxy
+  DB_HOST: carga-db
+  DB_PORT: "5432"
+  DB_NAME: notia_carga
+  DB_USER: notia_app
+  DB_PASSWORD: ${CARGA_DB_PASSWORD:?Ejecuta tests/carga/ejecutar_carga.ps1}
+  DB_OWNER_USER: notia_owner
+  DB_OWNER_PASSWORD: ${CARGA_DB_OWNER_PASSWORD:?Ejecuta tests/carga/ejecutar_carga.ps1}
+  DB_SSLMODE: require
+  PROVEEDOR_VOZ: prueba
+  AZURE_STORAGE_ACCOUNT_NAME: sin-azure
+  AZURE_STORAGE_CONTAINER: privado
+  # Solo en esta prueba (tests/carga/limite.py): los alumnos simulados
+  # comparten una IP. Producción mantiene 10 por minuto por IP.
+  CARGA_LIMITE_LOGIN: ${CARGA_LIMITE_LOGIN:-2000/min}
+  FRONTEND_DIST: /app/frontend_dist
+  # 3 workers, como en Azure (gunicorn.conf.py). Se cambia solo para simular
+  # un plan más grande (ejecutar_carga.ps1 -Workers).
+  WEB_CONCURRENCY: ${CARGA_WORKERS:-3}
+  CSP_ARCHIVO_HASHES: /app/csp-hashes.json
+
+# Las pantallas (build de Astro) y la carpeta privada de los audios, que
+# carga-preparar llena y carga-app lee (en Azure: el contenedor de Blob Storage).
+x-pantallas: &pantallas
+  - ../../../frontend/dist:/app/frontend_dist:ro
+  - ../../../frontend/csp-hashes.json:/app/csp-hashes.json:ro
+  - ${CARGA_CARPETA_PRIVADA_LOCAL:?Ejecuta tests/carga/ejecutar_carga.ps1}:/app/privado
+
+services:
+  carga-db:
+    image: postgres:17.12-alpine@sha256:a77aa70e641402a21411b92b721c58d10f23b50ae5fdd2333efd22d166e1e5f7
+    environment:
+      POSTGRES_PASSWORD: ${CARGA_POSTGRES_PASSWORD:?Ejecuta tests/carga/ejecutar_carga.ps1}
+      DB_NAME: notia_carga
+      DB_OWNER_PASSWORD: ${CARGA_DB_OWNER_PASSWORD:?Ejecuta tests/carga/ejecutar_carga.ps1}
+      DB_PASSWORD: ${CARGA_DB_PASSWORD:?Ejecuta tests/carga/ejecutar_carga.ps1}
+    # El certificado autofirmado lo genera tests/carga/certificado.py en una
+    # carpeta temporal. PostgreSQL exige que la llave sea suya y privada,
+    # por eso se copia antes de arrancar.
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        cp /certificados/servidor.crt /certificados/servidor.key /tmp/ &&
+        chown postgres /tmp/servidor.crt /tmp/servidor.key &&
+        chmod 600 /tmp/servidor.key &&
+        exec docker-entrypoint.sh postgres
+        -c ssl=on -c ssl_cert_file=/tmp/servidor.crt -c ssl_key_file=/tmp/servidor.key
+        -c ssl_min_protocol_version=TLSv1.2 -c max_connections=50
+    volumes:
+      - ../../db/roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+      - ../../db/permisos:/docker-entrypoint-initdb.d/permisos:ro
+      - ${CARGA_CARPETA_CERTIFICADOS:?Ejecuta tests/carga/ejecutar_carga.ps1}:/certificados:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+    cpus: 1.0
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username=postgres --dbname=notia_carga"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # Una sola vez, antes de la aplicación: migraciones con notia_owner y los
+  # datos sintéticos con notia_app (tests/carga/preparar_datos.py).
+  carga-preparar:
+    build:
+      context: ../..
+      dockerfile: tests/carga/Dockerfile
+    image: notia-carga-app:local
+    environment:
+      <<: *entorno-app
+      CARGA_CONTRASENA_ALUMNOS: ${CARGA_CONTRASENA_ALUMNOS:?Ejecuta tests/carga/ejecutar_carga.ps1}
+      CARGA_ALUMNOS: ${CARGA_ALUMNOS:-400}
+    volumes: *pantallas
+    command:
+      - bash
+      - -c
+      - >-
+        DB_USER="$$DB_OWNER_USER" DB_PASSWORD="$$DB_OWNER_PASSWORD" python manage.py migrate --no-input &&
+        unset DB_OWNER_USER DB_OWNER_PASSWORD &&
+        python -m tests.carga.preparar_datos
+    depends_on:
+      carga-db:
+        condition: service_healthy
+
+  carga-app:
+    image: notia-carga-app:local
+    environment: *entorno-app
+    volumes: *pantallas
+    # El mismo comando de inicio que App Service.
+    command: ["bash", "arranque.sh"]
+    # B1 por omisión; ejecutar_carga.ps1 -CpusApp/-MemoriaApp simula otro plan.
+    cpus: ${CARGA_CPUS_APP:-1.0}
+    mem_limit: ${CARGA_MEMORIA_APP:-1792m}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request as u;
+          u.urlopen(u.Request('http://127.0.0.1:8000/api/auth/csrf',
+          headers={'Host': 'carga-proxy', 'X-Forwarded-Proto': 'https'}), timeout=5)
+      interval: 5s
+      timeout: 6s
+      retries: 40
+    depends_on:
+      carga-preparar:
+        condition: service_completed_successfully
+
+  carga-proxy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      carga-app:
+        condition: service_healthy
+
+  carga-locust:
+    image: locustio/locust:2.48.0@sha256:9dd87640cce4fb863828f2a0c743edc8165ad5e13a1690f7ba2a71fc4c9e1081
+    profiles: ["locust"]
+    environment:
+      CARGA_CONTRASENA_ALUMNOS: ${CARGA_CONTRASENA_ALUMNOS:?Ejecuta tests/carga/ejecutar_carga.ps1}
+      CARGA_ALUMNOS: ${CARGA_ALUMNOS:-400}
+    volumes:
+      - ./:/carga:ro
+      - ${CARGA_CARPETA_RESULTADOS:?Ejecuta tests/carga/ejecutar_carga.ps1}:/resultados
+    working_dir: /carga
+    depends_on:
+      - carga-proxy

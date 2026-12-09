@@ -42,6 +42,8 @@ class Accion(models.TextChoices):
     PREGUNTA_ANULADA = "PREGUNTA_ANULADA", "Pregunta anulada"
     CORRECCION_MODIFICADA = "CORRECCION_MODIFICADA", "Corrección modificada"
     NOTAS_PUBLICADAS = "NOTAS_PUBLICADAS", "Notas publicadas"
+    # El docente marca (o desmarca) un resultado "sin nota" (CU-13, PR 3.6).
+    RESULTADO_SIN_NOTA = "RESULTADO_SIN_NOTA", "Resultado marcado sin nota"
     # Privacidad
     DATOS_EXPORTADOS = "DATOS_EXPORTADOS", "Datos exportados"
     ALUMNO_ANONIMIZADO = "ALUMNO_ANONIMIZADO", "Alumno anonimizado"

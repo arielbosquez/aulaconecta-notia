@@ -178,3 +178,28 @@ def test_las_pantallas_no_permiten_lectura_desde_otros_origenes(tmp_path, settin
     assert respuesta.status_code == 200
     assert "Access-Control-Allow-Origin" not in respuesta
     assert settings.WHITENOISE_ALLOW_ALL_ORIGINS is False
+
+
+def test_las_pantallas_siempre_se_revalidan_y_los_archivos_con_hash_son_inmutables(
+    tmp_path, settings, fabrica
+):
+    """ZAP 10015 en Azure: el HTML no queda 60 s en caché con hashes de CSP antiguos."""
+    from whitenoise.middleware import WhiteNoiseMiddleware
+
+    (tmp_path / "alumno").mkdir()
+    (tmp_path / "alumno" / "index.html").write_text("<h1>Alumno</h1>", encoding="utf-8")
+    (tmp_path / "_astro").mkdir()
+    (tmp_path / "_astro" / "isla.3f9a1c2b.js").write_text("export {};", encoding="utf-8")
+    settings.WHITENOISE_ROOT = str(tmp_path)
+    # Como en producción: fuera de DEBUG, WhiteNoise usa max-age=60 por omisión.
+    settings.DEBUG = False
+    settings.WHITENOISE_MAX_AGE = 60
+    middleware = WhiteNoiseMiddleware(lambda peticion: HttpResponse(status=404))
+
+    pantalla = middleware(fabrica.get("/alumno/"))
+    assert pantalla.status_code == 200
+    assert pantalla["Cache-Control"] == "no-cache"
+
+    isla = middleware(fabrica.get("/_astro/isla.3f9a1c2b.js"))
+    assert isla.status_code == 200
+    assert "immutable" in isla["Cache-Control"]

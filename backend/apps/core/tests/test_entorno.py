@@ -1,5 +1,6 @@
 """Pruebas de la lectura de configuración desde variables de entorno (RS-14)."""
 
+import logging
 import os
 import subprocess
 import sys
@@ -233,3 +234,54 @@ def test_el_numero_de_proxies_debe_ser_un_entero_razonable():
     resultado = _check_deploy(variables)
     assert resultado.returncode != 0
     assert "PROXIES_DE_CONFIANZA" in resultado.stderr
+
+
+def test_produccion_lee_los_hashes_de_csp_desde_la_ruta_indicada():
+    # En el repositorio, los genera el build del frontend en frontend/.
+    (ruta,) = ajustes_de_produccion(["CSP_ARCHIVO_HASHES"])
+    assert Path(ruta) == BACKEND.parent / "frontend" / "csp-hashes.json"
+    # En el paquete de Azure van junto al backend.
+    paquete = BACKEND / "csp-hashes.json"
+    assert ajustes_de_produccion(["CSP_ARCHIVO_HASHES"], CSP_ARCHIVO_HASHES=str(paquete)) == [
+        str(paquete)
+    ]
+
+
+def test_produccion_reutiliza_las_conexiones_a_la_base_y_las_comprueba():
+    variables = _entorno_de_produccion()
+    programa = (
+        "from django.conf import settings; base = settings.DATABASES['default']; "
+        "print(base['CONN_MAX_AGE'], base['CONN_HEALTH_CHECKS'], base['OPTIONS']['sslmode'])"
+    )
+    resultado = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", programa],
+        cwd=BACKEND,
+        env=variables,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert resultado.returncode == 0, resultado.stderr
+    assert resultado.stdout.split() == ["60", "True", "require"]
+
+
+def test_las_librerias_de_azure_solo_registran_advertencias():
+    # azure-core anota en INFO cada petición a Blob Storage con sus cabeceras.
+    variables = _entorno_de_produccion()
+    programa = (
+        "import logging, django; django.setup(); "
+        "print(logging.getLogger('azure.core.pipeline.policies.http_logging_policy')"
+        ".getEffectiveLevel(), logging.getLogger('azure.identity').getEffectiveLevel())"
+    )
+    resultado = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", programa],
+        cwd=BACKEND,
+        env=variables,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert resultado.returncode == 0, resultado.stderr
+    assert resultado.stdout.split() == [str(logging.WARNING)] * 2

@@ -81,6 +81,11 @@ ruff check .
 bandit -r apps config manage.py -x '*/tests/*' -ll
 bandit -r (Resolve-Path apps/*/tests -Relative) tests conftest.py -s B101 -ll
 pip-audit
+# Prueba de carga local (Docker encendido y npm run build hecho): 400 alumnos con
+# los recursos de App Service B1. Genera sus propias contraseñas en memoria.
+.\tests\carga\ejecutar_carga.ps1
+# Prueba suave contra Azure (20 visitantes, 2 minutos, sin login)
+.\tests\carga\ejecutar_azure.ps1
 
 # Frontend (desde frontend/)
 npm ci

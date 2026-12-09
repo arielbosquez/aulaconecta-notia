@@ -1,0 +1,4 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+GET,alumno/respuestas/[ref]/audio,HTTPError('409 Client Error: Conflict for url: alumno/respuestas/[ref]/audio'),113,2026-12-09T17:56:32Z,2026-12-09T17:58:04Z
+POST,alumno/intentos/[id]/eventos,HTTPError('409 Client Error: Conflict for url: alumno/intentos/[id]/eventos'),3,2026-12-09T18:01:21Z,2026-12-09T18:03:16Z
+POST,alumno/intentos/[id]/responder,HTTPError('409 Client Error: Conflict for url: alumno/intentos/[id]/responder'),1416,2026-12-09T17:55:50Z,2026-12-09T18:04:06Z

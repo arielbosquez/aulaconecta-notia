@@ -32,9 +32,12 @@ Para demostrar el problema usa solo las cuentas de demostración (`*.demo@aulaco
 | --- | --- |
 | Confirmación de que recibimos el reporte | 2 días hábiles |
 | Evaluación inicial y severidad asignada | 5 días hábiles |
+| Mitigación de una vulnerabilidad crítica (desactivar la función, rotar el secreto o bloquear el acceso) | 24 horas |
 | Corrección de una vulnerabilidad crítica o alta | 7 días corridos |
 | Corrección de una vulnerabilidad media | 30 días corridos |
-| Corrección de una vulnerabilidad baja | Se planifica en el backlog |
+| Corrección de una vulnerabilidad baja | 90 días corridos (se planifica en el backlog) |
+
+Los plazos, cómo se mide cada uno y las demás metas del servicio están en `docs/NIVEL_DE_SERVICIO.md`.
 
 La severidad se asigna según el impacto sobre los datos de los alumnos y la integridad de las evaluaciones. Te avisaremos cuando la corrección esté integrada en `main`.
 

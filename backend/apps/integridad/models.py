@@ -33,6 +33,21 @@ class TipoEvento(models.TextChoices):
     RECONEXION = "RECONEXION", "Se reconectó"
 
 
+# Los eventos que el docente ve como alerta. Volver a la pestaña, recuperar
+# el foco o reconectarse no son alertas: completan el relato del evento que
+# sí lo es (salió y volvió), y se muestran en el detalle del intento.
+TIPOS_DE_ALERTA = (
+    TipoEvento.SALIO_DE_PESTANA,
+    TipoEvento.PERDIO_FOCO,
+    TipoEvento.SALIO_DE_PANTALLA_COMPLETA,
+    TipoEvento.INTENTO_COPIAR,
+    TipoEvento.INTENTO_CORTAR,
+    TipoEvento.INTENTO_PEGAR,
+    TipoEvento.CLIC_DERECHO,
+    TipoEvento.TECLA_IMPRIMIR_PANTALLA,
+)
+
+
 class EventoIntegridad(models.Model):
     """Algo que pasó en el navegador durante la prueba, con la hora del servidor."""
 

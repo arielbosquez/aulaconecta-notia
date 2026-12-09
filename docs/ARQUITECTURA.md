@@ -107,7 +107,7 @@ aulaconecta-notia/
 │   └── scripts/           # hash-csp.mjs (sección 12.2)
 ├── docs/                  # ARQUITECTURA.md, PLAN_DESARROLLO.md, TRAZABILIDAD.md, PRIVACIDAD.md, diagramas/, informes PDF
 ├── .github/
-│   ├── workflows/ (ci.yml, deploy.yml)
+│   ├── workflows/ (ci.yml, despliegue.yml)
 │   ├── dependabot.yml
 │   └── pull_request_template.md
 ├── docker-compose.yml     # solo PostgreSQL para desarrollo (lee sus contraseñas de backend/.env)
@@ -183,7 +183,7 @@ Todas las tablas expuestas por la API usan UUID como identificador público. Usa
 
 **auditoria**
 - `RegistroAuditoria` (bitácora): `id` (bigint); `ocurrido_en`; `actor` (opcional); `rol_actor`; `accion` (ver lista); `objeto_tipo`; `objeto_id`; `ip`; `user_agent` (recortado a 200 caracteres); `detalle` (JSON). Solo se inserta y se lee: el rol de base de datos de la aplicación no tiene UPDATE ni DELETE sobre esta tabla.
-- Acciones mínimas: LOGIN_OK, LOGIN_FALLIDO, CUENTA_BLOQUEADA, CUENTA_DESBLOQUEADA, MFA_OK, MFA_FALLIDO, MFA_ACTIVADO, MFA_REINICIADO, LOGOUT, PASSWORD_CAMBIADA, PASSWORD_RESTABLECIDA, ACCESO_DENEGADO, USUARIO_CREADO, USUARIO_MODIFICADO, USUARIO_DESACTIVADO, CONSENTIMIENTO_REGISTRADO, EVALUACION_CREADA, EVALUACION_PUBLICADA, EVALUACION_VERSIONADA, EVALUACION_CERRADA, MODALIDAD_ASIGNADA, INTENTO_INICIADO, INTENTO_FINALIZADO, INTENTO_REABIERTO, PREGUNTA_ANULADA, CORRECCION_MODIFICADA, NOTAS_PUBLICADAS, DATOS_EXPORTADOS, ALUMNO_ANONIMIZADO, DATOS_PURGADOS.
+- Acciones mínimas: LOGIN_OK, LOGIN_FALLIDO, CUENTA_BLOQUEADA, CUENTA_DESBLOQUEADA, MFA_OK, MFA_FALLIDO, MFA_ACTIVADO, MFA_REINICIADO, LOGOUT, PASSWORD_CAMBIADA, PASSWORD_RESTABLECIDA, ACCESO_DENEGADO, USUARIO_CREADO, USUARIO_MODIFICADO, USUARIO_DESACTIVADO, CONSENTIMIENTO_REGISTRADO, EVALUACION_CREADA, EVALUACION_PUBLICADA, EVALUACION_VERSIONADA, EVALUACION_CERRADA, MODALIDAD_ASIGNADA, INTENTO_INICIADO, INTENTO_FINALIZADO, INTENTO_REABIERTO, PREGUNTA_ANULADA, CORRECCION_MODIFICADA, NOTAS_PUBLICADAS, RESULTADO_SIN_NOTA (desde el PR 3.6), DATOS_EXPORTADOS, ALUMNO_ANONIMIZADO, DATOS_PURGADOS.
 - **Nunca** se guarda en la bitácora: contraseñas (ni fallidas), tokens, códigos 2FA, alternativas elegidas ni texto de preguntas.
 
 ---
@@ -391,6 +391,23 @@ Django la llama con un cursor parametrizado. Escribe una implementación de refe
 - Los accesos denegados se registran en la bitácora (ACCESO_DENEGADO) con límite de frecuencia para no inundarla.
 - Debe haber pruebas de acceso horizontal (alumno A contra recursos del alumno B, docente A contra el curso del docente B) y vertical (alumno contra endpoints de docente y admin).
 
+### 10.1 Panel docente (PR 3.4 a 3.6)
+
+Lo que las secciones 7, 10, 11 y 12.6 dejan abierto se resolvió así en el panel docente reducido (las evaluaciones siguen viniendo de `cargar_demo`; el editor, PR 3.1 a 3.3, queda fuera de este alcance):
+
+- **Qué ve un docente.** Las evaluaciones de los cursos en que tiene un `CursoDocente` **con la misma asignatura** de la evaluación (`evaluaciones_del_docente` en `apps/academico/vistas_docente.py`). Un docente de Historia del mismo curso no ve ni cambia la prueba de Ciencias: las notas de una asignatura las decide quien la hace. Alumnos, intentos, preguntas y resultados se alcanzan siempre a través de una evaluación suya. Lo ajeno responde 404 igual que lo inexistente y, si existe, queda como `ACCESO_DENEGADO`; un alumno o un administrador recibe 403 en todo el panel.
+- **2FA.** Todo el panel exige `SesionCompleta` y `EsDocente`. Un docente solo tiene una sesión completa después de verificar su segundo factor (sección 8.1).
+- **Identificadores.** `Resultado` y `AsignacionPrueba` tienen un identificador entero, que la API no expone (sección 6). Por eso "sin nota" va en `docente/evaluaciones/{id}/alumnos/{alumno}/sin-nota` y no en `resultados/{id}/sin-nota`, y las asignaciones se identifican por el UUID del alumno.
+- **Portada y alertas.** La portada (`GET docente/cursos`) trae, por evaluación, alumnos asignados, intentos terminados y en curso, alertas sin revisar y avisos pendientes. Las alertas se piden por evaluación (`GET docente/evaluaciones/{id}/alertas`) en vez de en una lista global. Son **alertas** los eventos que muestran que el alumno dejó la prueba o intentó copiar (`TIPOS_DE_ALERTA` en `apps/integridad/models.py`); volver a la pestaña, recuperar el foco o reconectarse completan el relato y se ven en el detalle del intento, pero no cuentan. El docente marca las alertas de un intento como revisadas (`POST docente/intentos/{id}/revisar`, campo `revisado`).
+- **Modalidad.** El `PUT` recibe solo alumno y modalidad (hasta 60 por envío, todo o nada) y rechaza cualquier otro campo, como `motivo`. Se puede asignar a un alumno matriculado que aún no tenía la prueba. Un alumno que ya empezó no cambia de modalidad (409): su intento copió la modalidad al iniciar. El `PUT` bloquea la evaluación y las asignaciones afectadas, que el "Empezar" del alumno también bloquea. Cambiar la modalidad de un alumno deja atendido su aviso "Necesito otra modalidad". En una evaluación CERRADA no se cambia nada.
+- **Reapertura (regla 9).** Solo un intento terminado (FINALIZADO o EXPIRADO), solo con la evaluación PUBLICADA y **dentro de su ventana**: fuera de ella, la regla 10 lo cerraría de nuevo en la siguiente petición. Extender la ventana corresponde al editor, fuera de este alcance. Las preguntas elegidas (solo no respondidas) vuelven como NO_VISTA con el tiempo completo; el intento vuelve a la ronda 1 y lo respondido no se toca. El resultado no se borra: se recalcula cuando el intento vuelve a terminar y, si estaba publicado, sigue publicado con la nota nueva. La bitácora guarda los números de pregunta reabiertos.
+- **Anular y corregir (sección 9).** Solo en evaluaciones PUBLICADAS o CERRADAS; en BORRADOR se cambian en el editor (409). Anular se puede deshacer (`{anulada: false}`) y debe quedar al menos una pregunta válida. Corregir desmarca la correcta anterior y marca la nueva en la misma transacción (la base admite una sola correcta). Ambos recalculan con `fn_calcular_resultado` los resultados de todos los intentos terminados (`recalcular_evaluacion`) **sin cambiar su estado**: una nota publicada sigue publicada y el alumno ve la corregida; una marcada "sin nota" sigue así. Los intentos en curso se califican al terminar, ya con la corrección. Correcciones, anulaciones y publicaciones de una misma evaluación se ordenan bloqueando su fila.
+- **Sin nota.** Acción nueva de la bitácora, `RESULTADO_SIN_NOTA`, que también registra cuando se quita. Se puede marcar a quien no rindió (el resultado se crea en ese momento) y a quien rindió, pero no una nota ya publicada ni un intento en curso (409). Al quitarla, el resultado vuelve a CALCULADO si tiene intento y cálculo, o a PENDIENTE si no.
+- **Publicar notas.** Publica los resultados CALCULADO de intentos terminados. Quedan fuera los PENDIENTE (nunca hay nota automática), los SIN_NOTA y los de intentos en curso, por ejemplo uno reabierto; se puede volver a publicar cuando terminen. Antes de publicar, y al abrir los resultados o exportarlos, se cierran los intentos con la ventana vencida (`cerrar_vencidos`, regla 10).
+- **Resultados.** El promedio, el logro por pregunta y cuántos alumnos eligieron cada alternativa los calcula el servidor; el navegador no calcula notas. El promedio considera solo notas CALCULADAS o PUBLICADAS, y las estadísticas por pregunta solo intentos terminados.
+- **CSV (sección 12.6).** `apps/resultados/exportacion.py`: separador `;`, coma decimal y UTF-8 con BOM, para abrirlo directo en una planilla con configuración de Chile. Columnas: apellidos, nombres, correo institucional, modalidad, intento, estado del resultado, puntaje, total, porcentaje y nota. Lleva el correo porque es con lo que el colegio identifica a cada alumno en sus planillas, y no lleva respuestas ni eventos. Cada celda que empieza con `=`, `+`, `-`, `@`, tabulador o retorno de carro se prefija con `'`, y el nombre del archivo es solo ASCII. La descarga queda como `DATOS_EXPORTADOS`.
+- **Carrera aceptada.** Si un alumno termina su intento justo mientras el docente corrige una pregunta, y el cálculo del alumno ocurre antes de que se confirme la corrección, ese resultado puede quedar con la clave anterior. Se corrige solo al volver a anular o corregir, o al reabrir. Bloquear todos los intentos de la evaluación en cada corrección haría esperar a todo el curso por un caso muy improbable.
+
 ---
 
 ## 11. API
@@ -423,12 +440,13 @@ Prefijo `/api/`. JSON con nombres en `snake_case`. Errores con forma `{"codigo":
 | POST `docente/preguntas/{id}/imagen` | docente | subir imagen (sección 12.4) |
 | POST `docente/evaluaciones/{id}/publicar`, `/version`, `/cerrar` | docente | CU-10 y CU-09 |
 | GET `docente/preguntas/{id}/audio?voz=` | docente | escuchar antes de publicar |
+| GET `docente/cursos` | docente | portada: cursos, evaluaciones y lo que necesita atención (PR 3.4, sección 10.1) |
 | GET y PUT `docente/evaluaciones/{id}/asignaciones` | docente | CU-11 (lista de alumnos del curso y modalidad) |
-| GET `docente/alertas` y `docente/alertas/resumen` | docente | CU-12 (eventos y solicitudes) |
-| GET `docente/intentos/{id}` y POST `.../reabrir` | docente | CU-12 y CU-14 |
+| GET `docente/evaluaciones/{id}/alertas` | docente | CU-12 (alertas por intento y avisos pendientes; reemplaza a `docente/alertas` y `docente/alertas/resumen`, sección 10.1) |
+| GET `docente/intentos/{id}`, POST `.../revisar` y POST `.../reabrir` | docente | CU-12 y CU-14 |
 | GET `docente/evaluaciones/{id}/resultados` | docente | CU-13 (por alumno y por pregunta) |
 | POST `docente/preguntas/{id}/anular` y `/corregir` | docente | CU-13 |
-| POST `docente/evaluaciones/{id}/publicar-notas` y `resultados/{id}/sin-nota` | docente | CU-13 |
+| POST `docente/evaluaciones/{id}/publicar-notas` y `docente/evaluaciones/{id}/alumnos/{alumno}/sin-nota` | docente | CU-13 (sección 10.1) |
 | GET `docente/evaluaciones/{id}/resultados.csv` | docente | exportación (sección 12.6) |
 | CRUD `admin/usuarios`, `admin/cursos`, `admin/matriculas`, `admin/curso-docentes` | admin | CU-15 |
 | POST `admin/usuarios/{id}/consentimiento`, `/desbloquear`, `/restablecer-password`, `/reiniciar-mfa`, `/desactivar` | admin | CU-15 |
@@ -444,6 +462,7 @@ Prefijo `/api/`. JSON con nombres en `snake_case`. Errores con forma `{"codigo":
 ### 12.1 Configuración y secretos
 - Configuración por variables de entorno leídas en `settings/base.py` con una función propia que falla si falta una variable obligatoria en producción. En `settings` solo quedan valores no sensibles. El archivo local es `backend/.env` y está en `.gitignore`; `backend/.env.example` lista los nombres sin valores reales. Deja un comando (`python manage.py generar_llaves`) que imprima en la terminal valores aleatorios seguros para `DJANGO_SECRET_KEY`, `JWT_SIGNING_KEY` y `MFA_ENCRYPTION_KEY`, sin escribirlos en ningún archivo.
 - Variables de la aplicación: `DJANGO_SECRET_KEY`, `JWT_SIGNING_KEY`, `MFA_ENCRYPTION_KEY`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSLMODE`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `DOMINIO_INSTITUCIONAL`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`, `VOCES_DISPONIBLES`, `AZURE_STORAGE_ACCOUNT_NAME`, `AZURE_STORAGE_CONTAINER`, `PROVEEDOR_VOZ` (`azure` o `prueba`), `PROXIES_DE_CONFIANZA`, `PASSWORD_LARGO_MINIMO_ALUMNO` y `PASSWORD_LARGO_MINIMO_PERSONAL`.
+- Variables solo de Azure (PR 5.2): `DB_OWNER_USER` y `DB_OWNER_PASSWORD` (credenciales de `notia_owner`, que solo usa `backend/arranque.sh` para migrar y luego borra del entorno), `CSP_ARCHIVO_HASHES` y `FRONTEND_DIST` (las fija `arranque.sh` con las rutas del paquete desplegado).
 - `PROXIES_DE_CONFIANZA` (entero de 0 a 5) indica cuántos proxies propios hay delante de Django; por omisión es 0 en desarrollo y 1 en producción (Azure App Service). `PASSWORD_LARGO_MINIMO_ALUMNO` (10) y `PASSWORD_LARGO_MINIMO_PERSONAL` (12) permiten exigir contraseñas más largas, nunca más cortas.
 - **Obligatorias en producción** (si falta alguna o viene vacía, el arranque se detiene con un error que nombra la variable, nunca su valor): `DJANGO_SECRET_KEY`, `JWT_SIGNING_KEY`, `MFA_ENCRYPTION_KEY`, `ALLOWED_HOSTS`, `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AZURE_STORAGE_ACCOUNT_NAME` y `AZURE_STORAGE_CONTAINER`. `AZURE_SPEECH_KEY` y `AZURE_SPEECH_REGION` son obligatorias solo cuando `PROVEEDOR_VOZ` es `azure`. Las demás son opcionales y tienen un valor por omisión no sensible (`DB_PORT` 5432, `DOMINIO_INSTITUCIONAL` `aulaconecta.cl`, `PROVEEDOR_VOZ` `prueba`, `VOCES_DISPONIBLES` con las dos voces es-CL, `CSRF_TRUSTED_ORIGINS` vacía).
 - Además, en producción las tres llaves deben ser distintas entre sí, `DJANGO_SECRET_KEY` y `JWT_SIGNING_KEY` deben tener al menos 50 caracteres, `MFA_ENCRYPTION_KEY` debe tener formato Fernet y `DB_SSLMODE` solo admite `require` (valor por omisión), `verify-ca` o `verify-full`.
@@ -511,7 +530,7 @@ Prefijo `/api/`. JSON con nombres en `snake_case`. Errores con forma `{"codigo":
 ### 14.1 Rutas (Astro estático; los datos se cargan desde las islas)
 - `/ingresar` (login y segundo paso 2FA), `/cambiar-clave`, `/seguridad/2fa` (enrolamiento), `/privacidad`.
 - Alumno: `/alumno/` (mis pruebas), `/alumno/preparar?e=<id>` (instrucciones, reglas, elegir voz con muestras, botón empezar), `/alumno/prueba?i=<id>` (pantalla de prueba), `/alumno/fin?i=<id>`, `/alumno/resultados`.
-- Docente: `/docente/` (cursos y alertas), `/docente/evaluaciones?c=<id>`, `/docente/evaluacion?e=<id>` (editor), `/docente/asignar?e=<id>`, `/docente/resultados?e=<id>`, `/docente/intento?i=<id>`.
+- Docente: `/docente/` (cursos y alertas), `/docente/evaluaciones?c=<id>`, `/docente/evaluacion?e=<id>` (editor), `/docente/asignar?e=<id>`, `/docente/alertas?e=<id>`, `/docente/resultados?e=<id>`, `/docente/intento?i=<id>`. Desde el PR 3.4 al 3.6 existen todas menos las del editor (`/docente/evaluaciones` y `/docente/evaluacion`). El docente llega a `/docente/` después de su segundo factor (`lib/sesion.ts`). Las acciones que cambian notas (corregir, anular, sin nota, publicar) y la reapertura piden una confirmación en la misma página. Las páginas nuevas no necesitaron cambios en `scripts/hash-csp.mjs`, que ya recorre todo `dist`.
 - Administración (no usar `/admin`): `/gestion/usuarios`, `/gestion/cursos`, `/gestion/bitacora`, `/gestion/privacidad`.
 - Como el sitio es estático, los parámetros van en la query string. Cada página consulta `GET /api/auth/yo` y redirige a `/ingresar` si no hay sesión. Esto es solo comodidad: la seguridad real está en la API.
 
@@ -614,7 +633,7 @@ Lo que la sección 14.3 deja abierto se resolvió así, en `frontend/src/compone
 4. Secretos: gitleaks sobre todo el historial.
 5. Todos los pasos son compuertas: si uno falla, el PR no se puede integrar (la protección de `main` la configura el equipo).
 
-**`.github/workflows/deploy.yml`** (solo al integrar en `main`, con un entorno de GitHub que exige aprobación manual): construye Astro, calcula los hashes de CSP, copia `dist` al backend, ejecuta `collectstatic` y despliega en Azure App Service con `azure/login` usando OIDC (secretos `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` y `AZURE_SUBSCRIPTION_ID`, que configura el equipo). Las migraciones se ejecutan en el comando de arranque de App Service con las credenciales de `notia_owner` guardadas en Key Vault. Deja el archivo listo, pero no lo actives hasta que el equipo confirme que Azure está configurado.
+**`.github/workflows/despliegue.yml`** (PR 5.2; en cada push a `main` y a mano con `workflow_dispatch`): primero ejecuta `ci.yml` completo como workflow reutilizable sobre el mismo commit; si pasa, compila Astro (con los hashes de CSP), arma el paquete con `infra/empaquetar.py` y, tras la aprobación manual del entorno de GitHub `produccion`, entra a Azure con OIDC (`azure/login`, sin secretos de larga duración) y despliega con `azure/webapps-deploy`. Las acciones van fijadas por SHA y los permisos son mínimos (`id-token: write` y `contents: read` solo en el trabajo que despliega). No hay `collectstatic`: Django no instala `django.contrib.staticfiles` y WhiteNoise sirve el build de Astro tal cual. Las migraciones se ejecutan en el comando de arranque (`backend/arranque.sh`) con `notia_owner`. Detalle en la sección 18.
 
 Agrega también `dependabot.yml` (pip, npm y GitHub Actions, semanal), `pull_request_template.md` (qué cambia, AB#, cómo se probó y lista de verificación de seguridad) y `.pre-commit-config.yaml` (ruff, gitleaks y fin de línea).
 
@@ -625,4 +644,86 @@ Agrega también `dependabot.yml` (pip, npm y GitHub Actions, semanal), `pull_req
 - `README.md`: ya existe en el repositorio; se amplía, no se reemplaza. Debe explicar qué es NotIA, arquitectura en una imagen o diagrama Mermaid, requisitos previos, cómo levantar todo en Windows con Docker Desktop paso a paso, variables de entorno, comandos de pruebas y análisis, cómo cargar los datos de demostración y flujo de ramas y PR con AB#.
 - `SECURITY.md`: versiones soportadas, cómo reportar vulnerabilidades, tiempos de respuesta y procedimiento ante brechas.
 - `docs/ARQUITECTURA.md` (este documento), `docs/TRAZABILIDAD.md`, `docs/PRIVACIDAD.md` y `docs/diagramas/` con el diagrama de clases y el de arquitectura en Mermaid, actualizados con el modelo real.
-- Comando `python manage.py cargar_demo` que crea, con datos ficticios, un administrador, dos docentes, un curso, diez alumnos con consentimiento registrado (uno con modalidad NORMAL), una evaluación publicada de 5 preguntas con audios (con el proveedor configurado) y muestra en la consola las contraseñas temporales una sola vez. Solo funciona con la configuración de desarrollo. Implementado en el PR 2.6 (`apps/core/management/commands/cargar_demo.py`): todo se carga en una transacción, así que si el proveedor de voz falla no queda nada a medias ni se muestran contraseñas; del proveedor muestra solo su nombre, y si los datos ya existen no hace nada.
+- Comando `python manage.py cargar_demo` que crea, con datos ficticios, un administrador, dos docentes, un curso, diez alumnos con consentimiento registrado (uno con modalidad NORMAL), una evaluación publicada de 5 preguntas con audios (con el proveedor configurado) y muestra en la consola las contraseñas temporales una sola vez. Sin opciones, solo funciona con la configuración de desarrollo; con `--pedir-contrasenas` (PR 5.2) también con la de producción, pide en la terminal una contraseña por grupo (administración, docentes y alumnos) con `getpass`, la valida con la política de cada rol y nunca la muestra. Implementado en el PR 2.6 (`apps/core/management/commands/cargar_demo.py`): todo se carga en una transacción, así que si el proveedor de voz falla no queda nada a medias ni se muestran contraseñas; del proveedor muestra solo su nombre, y si los datos ya existen no hace nada.
+
+---
+
+## 18. Despliegue en Azure (PR 5.2)
+
+NotIA corre en la suscripción "Azure for Students", grupo `rg-notia`, región `brazilsouth` (la región permitida por la política de la suscripción más cercana a Chile). Toda la infraestructura la crean scripts idempotentes y sin secretos de `infra/`: `crear_recursos.ps1`, `configurar_app.ps1`, `preparar_bd.ps1`, `configurar_github_oidc.ps1` y `cargar_demo_azure.ps1` (README, "Despliegue en Azure").
+
+### 18.1 Recursos
+
+| Recurso | Nombre | Configuración |
+| --- | --- | --- |
+| App Service (Linux, Python 3.12) | `app-notia-515e00` en el plan `plan-notia` (B1) | Identidad administrada del sistema, solo HTTPS, TLS 1.2 mínimo, FTP deshabilitado, autenticación básica de FTP y SCM deshabilitada, siempre activa, sin afinidad de sesión (sin cookies `ARRAffinity`), comando de inicio `bash arranque.sh` |
+| Azure Database for PostgreSQL Flexible Server | `psql-notia-515e00` | PostgreSQL 17, Burstable B1ms, 32 GB, `require_secure_transport=on` y TLS 1.2 mínimo, respaldo automático de 7 días, sin alta disponibilidad. Firewall: solo la regla "servicios de Azure" |
+| Key Vault | `kv-notia-515e00` | RBAC (sin access policies), soft delete de 90 días y purge protection |
+| Storage | `stnotia515e00`, contenedor `privado` | Sin acceso anónimo, sin llaves compartidas (solo Entra ID), solo HTTPS, TLS 1.2 |
+| Log Analytics | `log-notia` | Pago por uso, retención de 30 días. Recibe `AppServiceHTTPLogs`, `AppServiceConsoleLogs`, `AppServiceAppLogs`, `AppServicePlatformLogs` y `PostgreSQLLogs` |
+| Azure AI Speech | `speech-notia` | Ya existía (F0, `brazilsouth`). Su llave se copió a Key Vault |
+| Identidad administrada asignada por el usuario | `id-notia-github-despliegue` | Credencial federada solo para `repo:arielbosquez@234710085/aulaconecta-notia@1449873100:environment:produccion` (el formato de GitHub con los ID fijos del dueño y del repositorio; el formato antiguo sin ID es rechazado con `AADSTS700213`); rol Website Contributor solo sobre la Web App |
+
+### 18.2 Responsabilidad compartida
+
+Azure es PaaS: Microsoft protege la infraestructura física, la red de sus centros de datos, el hipervisor, el sistema operativo de App Service y el motor de PostgreSQL (parches incluidos). Lo que se configura sobre esos servicios, y la aplicación, es responsabilidad del equipo.
+
+| Ámbito | Lo que protege Azure | Lo que protegemos nosotros (configurado así) |
+| --- | --- | --- |
+| Identidades | Entra ID: emisión y validación de tokens, identidades administradas (sin contraseñas que rotar), intercambio OIDC con GitHub | Privilegio mínimo en cada rol. La identidad de la Web App solo tiene **Key Vault Secrets User** sobre el Key Vault y **Storage Blob Data Contributor** sobre el contenedor `privado` (no sobre la cuenta). GitHub entra con una identidad federada que solo acepta tokens del entorno `produccion` de este repositorio y solo tiene **Website Contributor** sobre la Web App. El tenant de INACAP no permite crear app registrations, por eso es una identidad administrada asignada por el usuario. En la base, la app usa `notia_app` (solo filas, bitácora solo SELECT e INSERT) y las migraciones `notia_owner`. Dentro de NotIA: Argon2id, bloqueo, 2FA, JWT en cookies (secciones 8 y 10) |
+| Secretos | Key Vault guarda los secretos cifrados, con soft delete y purge protection; App Service resuelve las referencias `@Microsoft.KeyVault(...)` con la identidad administrada | Ningún secreto en el repositorio, en los workflows ni en archivos: los scripts los generan en memoria y los envían directo a Key Vault (claves de `notiaadmin`, `notia_owner` y `notia_app`, `DJANGO_SECRET_KEY`, `JWT_SIGNING_KEY`, la llave Fernet y la llave de Speech). La Web App solo ve referencias. `arranque.sh` borra la clave de `notia_owner` del entorno antes de arrancar gunicorn. Blob Storage sin llaves de cuenta. El despliegue no tiene secretos de larga duración (OIDC). gitleaks en el CI |
+| Red | Terminación TLS en el front-end de App Service, protección DDoS básica de la plataforma, firewall de PostgreSQL | Solo HTTPS (redirección y HSTS con preload), TLS 1.2 mínimo en App Service, PostgreSQL y Storage. PostgreSQL acepta solo conexiones de servicios de Azure y rechaza las que no usan TLS (comprobado: `no pg_hba.conf entry ... no encryption`). La IP del equipo que hizo la instalación se agregó solo durante la carga inicial y se borró. **Riesgo aceptado:** la regla "servicios de Azure" admite cualquier servicio de Azure, también de otros clientes; la base sigue exigiendo usuario, contraseña y TLS. Cerrarla del todo exige una red virtual con endpoint privado, que tiene costo adicional. Cabeceras CSP sin `unsafe-inline`, `nosniff`, COOP y CORP (sección 12.2) |
+| Registros | Recolección de los registros de la plataforma y de HTTP, almacenamiento en Log Analytics con control de acceso | Registros de la app en JSON por stdout, con contraseñas, tokens, cookies y respuestas enmascarados (sección 12.8); las librerías de Azure solo registran advertencias (no las URL ni las cabeceras de cada petición); gunicorn no escribe un registro de accesos propio. Retención de 30 días en Log Analytics. Bitácora de auditoría de solo inserción en la base (RS-16) |
+| Cifrado | Cifrado en reposo con llaves administradas por Microsoft en PostgreSQL, Storage, Key Vault y Log Analytics; TLS en los servicios | Exigir TLS en todas las conexiones (`sslmode=require` en Django, `require_secure_transport` en el servidor, `https-only` en App Service y Storage). Datos sensibles de la aplicación cifrados además por NotIA: el secreto TOTP con Fernet y las contraseñas con Argon2id |
+| Respaldo | Respaldos automáticos de PostgreSQL (completos y de registro de transacciones), restauración a un punto en el tiempo, almacenamiento redundante local | Retención de 7 días (sin respaldo geo-redundante, por costo). Soft delete de 90 días y purge protection en Key Vault, para que un secreto borrado se pueda recuperar. Los audios se pueden regenerar desde la base con Azure Speech; no se respaldan aparte. Infraestructura reproducible con los scripts de `infra/` |
+
+### 18.3 Arranque y despliegue
+
+- **Paquete.** `infra/empaquetar.py` arma el .zip con una lista cerrada de archivos (backend sin pruebas, `requirements.txt` con hashes, `frontend_dist/` y `csp-hashes.json`). Nunca incluye `backend/.env`, el entorno virtual ni `privado/`. Oryx instala `requirements.txt` en el despliegue (`SCM_DO_BUILD_DURING_DEPLOYMENT=true`), verificando los hashes.
+- **Arranque.** `backend/arranque.sh`: `check --deploy`, migraciones con `notia_owner`, `unset` de sus credenciales y `exec gunicorn` (3 workers síncronos, tiempo máximo de 120 s por la generación de audios) con `notia_app`.
+- **Despliegue continuo.** `.github/workflows/despliegue.yml` (sección 16): CI completo, build, aprobación manual en el entorno `produccion` y despliegue con OIDC. Las variables del entorno (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` y `AZURE_WEBAPP_NAME`) no son secretas.
+- **Datos de demostración.** `infra/cargar_demo_azure.ps1` ejecuta `cargar_demo --pedir-contrasenas` con la configuración de producción: las contraseñas se escriben en la terminal y no se muestran; quien lo ejecuta recibe un rol temporal sobre el contenedor (para guardar los audios) que se quita al terminar.
+
+### 18.4 Costo y apagado
+
+Costo estimado (precios de lista de `brazilsouth`, USD/mes): PostgreSQL B1ms ≈ 25,6 + 32 GB de disco ≈ 7,0; App Service B1 ≈ 14,6; Log Analytics ≈ 0 (los primeros 5 GB al mes son gratis); Storage y Key Vault < 0,5; Speech F0 gratis. Total ≈ 47 USD/mes. Para no consumir crédito fuera de las presentaciones, el README trae los comandos para detener PostgreSQL y bajar el plan a F1 (gratis), y para volver a encenderlos.
+
+### 18.5 Cifrado en reposo y en tránsito: evidencia (PR 5.3)
+
+Comprobado el 09-12-2026 con `az` y con conexiones reales a la URL pública. Captura: "Azure - Cifrado en reposo y en tránsito de PostgreSQL, Storage, Key Vault y App Service" (Informe 3).
+
+| Capa | En reposo | En tránsito | Cómo se comprobó |
+| --- | --- | --- | --- |
+| PostgreSQL `psql-notia-515e00` | Cifrado del servidor con llaves administradas por Microsoft (`dataEncryption.type = SystemManaged`, AES-256), también los respaldos | `require_secure_transport = on`, `ssl_min_protocol_version = TLSv1.2`; Django con `sslmode=require`; `notia_app` entra con TLSv1.3 y una conexión sin TLS se rechaza (PR 5.2) | `az postgres flexible-server show` y `parameter show` |
+| Blob Storage `stnotia515e00` | Cifrado del servicio con llaves de Microsoft (`keySource = Microsoft.Storage`, blob y archivos habilitados) | Solo HTTPS (`enableHttpsTrafficOnly = true`), TLS 1.2 mínimo; sin acceso anónimo ni llaves compartidas: la app entra con su identidad administrada | `az storage account show` |
+| Key Vault `kv-notia-515e00` | Secretos cifrados por el servicio; RBAC, soft delete de 90 días y purge protection | Solo HTTPS con TLS 1.2 o superior (propio del servicio) | `az keyvault show` |
+| App Service `app-notia-515e00` | Sin datos propios: el paquete no lleva secretos (sección 18.3) | `httpsOnly = true` (HTTP responde 301 a HTTPS), `minTlsVersion = 1.2` también en SCM, FTP deshabilitado, HSTS de un año con `preload` | `az webapp show` / `config show`, `curl -I` y handshakes con Python `ssl`: TLS 1.3 (`TLS_AES_256_GCM_SHA384`) y TLS 1.2 (`ECDHE-RSA-AES256-GCM-SHA384`) aceptados; TLS 1.1 y 1.0 rechazados |
+| Datos sensibles de la aplicación | Secreto TOTP del 2FA cifrado con **Fernet** (AES-128-CBC + HMAC-SHA256) con `MFA_ENCRYPTION_KEY`, que vive en Key Vault (`apps/cuentas/mfa.py`, `test_el_secreto_se_guarda_cifrado_con_fernet`); contraseñas y códigos de recuperación con Argon2id (RS-01, RS-06) | Tokens solo en cookies `Secure` | Pruebas automatizadas |
+
+Las llaves de cifrado en reposo son las administradas por Microsoft. Usar llaves propias (CMK en Key Vault) exige una identidad administrada en PostgreSQL y en Storage, y rotarlas; no se justifica para la demo, y queda como mejora si NotIA pasara a producción real con datos de alumnos.
+
+### 18.6 Registros en Log Analytics (PR 5.3)
+
+La aplicación escribe JSON por stdout (sección 12.8) y App Service lo envía a `log-notia` como `AppServiceConsoleLogs`; las peticiones HTTP llegan como `AppServiceHTTPLogs`. Consulta que muestra los registros de la app sin datos personales (ni IP ni correo), con su nivel y su origen:
+
+```kusto
+AppServiceConsoleLogs
+| where TimeGenerated > ago(2d)
+| extend app = parse_json(ResultDescription)
+| where isnotempty(app.nivel)
+| project TimeGenerated, nivel = tostring(app.nivel), origen = tostring(app.origen),
+          mensaje = substring(tostring(app.mensaje), 0, 90)
+| order by TimeGenerated desc
+| take 12
+```
+
+Y el resumen de disponibilidad y latencia que usa `docs/NIVEL_DE_SERVICIO.md`:
+
+```kusto
+AppServiceHTTPLogs
+| where TimeGenerated > ago(2d)
+| summarize peticiones = count(), p95_ms = percentile(TimeTaken, 95) by ScStatus
+| order by peticiones desc
+```
+
+Se ejecutan en el portal (Log Analytics → Registros) o con `az monitor log-analytics query -w <id del área de trabajo> --analytics-query "<consulta>"`. Captura: "Azure - Consulta de Log Analytics con los registros JSON de la app y el resumen HTTP" (Informe 3). El 09-12-2026 la primera devolvió advertencias de `django.request` (401 de sesiones vencidas y 404 de `/favicon.ico`), sin trazas, contraseñas ni tokens; la segunda, 344 respuestas 200 con p95 de 383 ms en dos días.
