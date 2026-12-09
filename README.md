@@ -4,6 +4,42 @@ Sistema web de evaluaciones para el colegio AulaConecta, desarrollado en el ramo
 
 NotIA es una prueba de alternativas en la que la pregunta solo se escucha. En pantalla aparecen únicamente las alternativas y un temporizador controlado por el servidor, de modo que la pregunta no se puede copiar y pegar en una herramienta de inteligencia artificial. Cada docente decide si un alumno rinde la prueba NotIA o la prueba normal, para que ningún estudiante quede excluido.
 
+**Producción:** <https://app-notia-515e00.azurewebsites.net> (Azure App Service, región `brazilsouth`). Se ingresa con las cuentas de demostración ficticias (`*.demo@aulaconecta.cl`).
+
+**Versión presentada:** [v1.0.0 · Entrega Sumativa 3](https://github.com/arielbosquez/aulaconecta-notia/releases/tag/v1.0.0).
+
+## Estado (09-12-2026)
+
+| Fase | Estado | Qué quedó |
+| --- | --- | --- |
+| 0 · Base del proyecto | Terminada | Estructura, base segura, CI con 4 compuertas obligatorias (PR 0.1 a 0.3) |
+| 1 · Inicio de sesión seguro | Terminada | Login, bloqueo, sesiones, 2FA TOTP, bitácora y pantallas de acceso (PR 1.1 a 1.6) |
+| 2 · Rendir prueba | Terminada | Modelos, voz, motor de rendición, API del alumno sin fugas, integridad y pantallas del alumno (PR 2.1 a 2.6) |
+| 3 · Panel docente | Reducida | Asignación de modalidad, alertas, reapertura, resultados, notas y CSV (PR 3.4 a 3.6). **Fuera de alcance:** API de evaluaciones, imágenes y editor (PR 3.1 a 3.3) |
+| 4 · Panel de gestión | Fuera de alcance | No se implementó (usuarios, cursos, consentimientos, consulta de la bitácora y privacidad, PR 4.1 a 4.3) |
+| 5 · Seguridad y despliegue | Terminada | Análisis y corrección de hallazgos (PR 5.1), despliegue con OIDC y aprobación manual (PR 5.2), prueba de carga y SLA (PR 5.3) y demostración del pipeline (PR #25 bloqueado) |
+
+**Cómo se reemplaza lo que quedó fuera.** La evaluación, el curso, los docentes, los alumnos y sus consentimientos los crea `python manage.py cargar_demo`, con datos ficticios (en Azure, `infra/cargar_demo_azure.ps1`). Si nadie recuerda las contraseñas de las cuentas demo, `python manage.py restablecer_demo` las cambia sin mostrarlas, desbloquea las cuentas y lo registra en la bitácora (en Azure, `infra/restablecer_demo_azure.ps1`). Por eso, en esta versión, el docente todavía no puede crear ni publicar una prueba sin estos comandos, y RS-11 (imágenes) sigue pendiente.
+
+## Documentación y evidencias
+
+| Documento | Contenido |
+| --- | --- |
+| [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | Especificación completa: modelo de datos, reglas, API, seguridad, privacidad, frontend, pruebas, CI/CD y despliegue en Azure (sección 18) |
+| [docs/PLAN_DESARROLLO.md](docs/PLAN_DESARROLLO.md) | Fases, PR, ramas, commits y tareas de Azure Boards, con el estado de cada fase |
+| [docs/TRAZABILIDAD.md](docs/TRAZABILIDAD.md) | Requisito → caso de uso → prueba → evidencia, riesgos aceptados y registro de ejecuciones |
+| [docs/HALLAZGOS.md](docs/HALLAZGOS.md) | Análisis de seguridad (Semgrep, Bandit, pip-audit, npm audit, gitleaks y ZAP), hallazgos verdaderos y falsos positivos, y alertas de la pestaña Security |
+| [docs/NIVEL_DE_SERVICIO.md](docs/NIVEL_DE_SERVICIO.md) | SLA: disponibilidad, tiempos de respuesta, RPO y RTO, y plazos de corrección de vulnerabilidades, con cómo se mide cada uno |
+| [docs/PRUEBA_DE_CARGA.md](docs/PRUEBA_DE_CARGA.md) | Prueba de carga con Locust (40, 100 y 400 alumnos) y capacidad del plan |
+| [docs/RESPALDO.md](docs/RESPALDO.md) | Respaldo y restauración real de PostgreSQL, con el RPO y el RTO medidos |
+| [docs/MASVS.md](docs/MASVS.md) | Evaluación del cliente web con OWASP MASVS v2.1.0 |
+| [SECURITY.md](SECURITY.md) | Cómo reportar una vulnerabilidad, plazos y procedimiento ante una brecha |
+| [docs/reportes/](docs/reportes/) | Salidas de las herramientas: Semgrep, Bandit, pip-audit, npm audit, gitleaks, ZAP (local y Azure) y Locust |
+| [docs/diagramas/arquitectura.png](docs/diagramas/arquitectura.png) | Diagrama de arquitectura con los límites de confianza |
+| `docs/S3_presentacion.pdf` | Presentación de la Sumativa 3 (se agrega con la versión final) |
+
+Evidencias en GitHub: los [pull requests](https://github.com/arielbosquez/aulaconecta-notia/pulls?q=is%3Apr) (cada uno con su `AB#`), las [ejecuciones del CI y del despliegue](https://github.com/arielbosquez/aulaconecta-notia/actions), el PR #25 bloqueado por el CI (cambio inseguro) frente a los PR #26 y #27 aprobados, y el [release v1.0.0](https://github.com/arielbosquez/aulaconecta-notia/releases/tag/v1.0.0). Las tareas están en Azure Boards (proyecto `aulaconectanotia`).
+
 ## Equipo
 
 | Integrante | Rol | Responsabilidades |
@@ -23,10 +59,6 @@ Docente: Mario Yáñez Urrutia.
 - Base de datos: PostgreSQL
 - Nube: Azure App Service, Azure Database for PostgreSQL, Key Vault y Azure AI Speech (voces es-CL)
 - CI/CD: GitHub Actions
-
-## Estado
-
-En planificación.
 
 ## Instalación en Windows
 
@@ -256,7 +288,7 @@ Para reportar una vulnerabilidad, y para saber qué hacer ante una brecha, lee [
 
 ## Flujo de trabajo
 
-1. Nadie trabaja directamente en `main`; la rama está protegida.
-2. Cada tarea se desarrolla en su propia rama, por ejemplo `fase-1-login-seguro` o `docs/readme-equipo`.
+1. Nadie trabaja directamente en `main`. La rama está protegida por el ruleset `proteger-main`: todo cambio entra por pull request, los 4 trabajos del CI (Backend, Frontend, Semgrep y Secretos) son checks obligatorios, y no se permite forzar el push ni borrar la rama.
+2. Cada tarea se desarrolla en su propia rama, por ejemplo `fase1/login-api` o `docs/readme-equipo`.
 3. Cada commit termina con el número de la tarea de Azure Boards, por ejemplo `Agrega bloqueo por intentos AB#12`.
-4. Los cambios entran a `main` solo mediante un pull request aprobado por otro integrante.
+4. Por acuerdo del equipo, otro integrante revisa cada PR antes de integrarlo; el ruleset no exige una aprobación mínima. La aprobación que sí es obligatoria es la del despliegue: el entorno `produccion` de GitHub no despliega hasta que lo aprueba uno de sus revisores (Javiera Quintana o Jeremías Cancino).

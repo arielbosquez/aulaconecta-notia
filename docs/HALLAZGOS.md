@@ -105,3 +105,15 @@ docker run --rm -v "$PWD/docs/reportes:/zap/wrk:rw"   zaproxy/zap-stable:2.17.0@
 Resultado: 0 fallas, 3 advertencias y 64 reglas aprobadas. Ninguna alerta alta. La única media es 10202 (F-15, falso positivo ya clasificado). Las bajas son 10010 (F-08) y 90004 (F-09). Las informativas son 10109, 10049 y 10112 (F-11 a F-14) y una nueva, 10015 (F-16, corregida en el PR 5.2). Ya no aparece 10036 (F-10): en Azure responde gunicorn sin versión. Tampoco hay cookies `ARRAffinity` de App Service (afinidad de sesión deshabilitada). Reportes: `zap-azure.html`, `.json` y `.md`. El escaneo se hizo antes de desplegar la corrección de F-16.
 
 Además, Semgrep detectó en el PR 5.2 un hallazgo bloqueante en la primera versión de `.github/workflows/despliegue.yml`: `yaml.github-actions.security.workflow-run-target-code-checkout` (el workflow usaba `workflow_run` y hacía checkout de `github.event.workflow_run.head_sha`, el patrón de las "pwn requests"). Verdadero: aunque el disparo estaba limitado a pushes a `main`, el diseño dependía de un filtro fácil de romper. Se corrigió antes del primer commit del workflow: ahora se dispara con push a `main` y llama a `ci.yml` como workflow reutilizable, así que despliega exactamente el commit que pasó el CI, sin `workflow_run`. Semgrep queda en 0 hallazgos.
+
+## Revisión de la pestaña Security (09-12-2026)
+
+Revisión hecha con `gh api` antes de presentar la Sumativa 3, sobre `main` en `24adb62`.
+
+| Fuente | Abiertas | Qué se hizo |
+| --- | --- | --- |
+| Dependabot | 30, todas de `filelock` (`pip`, `backend/requirements/dev.txt`; 25 bajas y 5 medias; rangos `< 4.3.0`, `>= 3.13.2, <= 4.2.11` y `>= 4.2.1, <= 4.2.12`) | **Descartadas como `inaccurate`** (alertas 2 a 4 y 6 a 32). `main` fija `filelock==4.3.0` desde `c6985fc` (08-12-2026, AB#53), que queda fuera de los tres rangos. El CI de `main` pasa `pip-audit --require-hashes` sobre ese archivo, pero Dependabot no las cerró, ni siquiera después de que el grafo de dependencias se actualizó con el merge del PR #24. Además, `filelock` solo llega por dependencias de desarrollo y no está en `base.txt` ni en el paquete que se despliega. Cada alerta guarda el motivo en su comentario. Si `filelock` vuelve a una versión vulnerable, `pip-audit` bloquea el CI |
+| Code scanning | Sin análisis | No aplica: Semgrep se ejecuta en el CI como compuerta (trabajo Semgrep) y no sube SARIF a GitHub. Sus hallazgos se revisan en el PR y en este documento |
+| Secret scanning | 0 | Activo, con push protection. gitleaks revisa además todo el historial en cada PR (trabajo Secretos) |
+
+**PR de Dependabot.** El PR #24 (Django 5.2.19 → 5.2.20, que sigue en la LTS 5.2; azure-identity 1.27.1, httpx 0.29.0 y pyotp 2.12.3) y el PR #20 (svelte 5.59.2, eslint 10.16.0, typescript-eslint 8.74.0 y vitest 5.1.2) se pusieron al día con `main` y se integraron con los 4 checks en verde. El CI anterior del PR #20 (07-12-2026) había fallado en `npm audit` por vulnerabilidades que `main` corrigió después (minimatch, alerta 5, cerrada como corregida el 08-12-2026). El PR #21 ya estaba cerrado.

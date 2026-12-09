@@ -9,6 +9,7 @@ NotIA se despliega de forma continua desde la rama `main`; no se mantienen versi
 | Versión | Recibe correcciones de seguridad |
 | --- | --- |
 | Último commit de `main` (lo que está desplegado) | Sí |
+| `v1.0.0` (Entrega Sumativa 3) | Solo a través de `main`: no se publican parches sobre la etiqueta |
 | Ramas de trabajo y commits anteriores | No |
 
 ## Cómo reportar una vulnerabilidad
@@ -44,7 +45,7 @@ La severidad se asigna según el impacto sobre los datos de los alumnos y la int
 ## Cómo corregimos
 
 1. La Security Champion registra el hallazgo como tarea en Azure Boards, sin detalles que permitan explotarlo.
-2. La corrección se hace en una rama propia, con una prueba automatizada que reproduce el problema, y entra a `main` por pull request con el CI en verde y la aprobación de otro integrante.
+2. La corrección se hace en una rama propia, con una prueba automatizada que reproduce el problema, y entra a `main` por pull request con el CI en verde y la revisión de otro integrante (acuerdo del equipo). Llega a producción solo cuando un revisor del entorno `produccion` aprueba el despliegue.
 3. Si cambia la verificación de un requisito de seguridad, se actualiza `docs/TRAZABILIDAD.md`.
 
 ## Procedimiento ante una brecha
@@ -59,7 +60,8 @@ Hay una brecha cuando alguien accede, modifica, pierde o divulga sin autorizaci�
 
 ## Controles que ya aplica el repositorio
 
-- `main` está protegida: todo cambio entra por pull request, con aprobación de otro integrante.
+- `main` está protegida por el ruleset `proteger-main`: todo cambio entra por pull request, los 4 trabajos del CI son checks obligatorios y no se permite forzar el push ni borrar la rama. La revisión de otro integrante es un acuerdo del equipo; el ruleset no exige una aprobación mínima.
+- El despliegue (`.github/workflows/despliegue.yml`) vuelve a ejecutar el CI, entra a Azure con OIDC sin secretos guardados y espera la aprobación manual del entorno `produccion`.
 - El CI (`.github/workflows/ci.yml`) bloquea el PR si fallan las pruebas, `ruff`, `bandit`, `pip-audit`, `npm audit`, ESLint, Semgrep o `gitleaks`, que revisa todo el historial en busca de secretos.
 - Las dependencias están fijadas con hash y Dependabot propone sus actualizaciones cada semana.
 - Los requisitos de seguridad y sus pruebas están en `docs/TRAZABILIDAD.md`; el diseño, en `docs/ARQUITECTURA.md`.
