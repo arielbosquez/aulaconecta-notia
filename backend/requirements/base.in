@@ -19,3 +19,5 @@ httpx
 # identidad administrada en producción; en local, una carpeta fuera de static.
 django-storages[azure]
 azure-identity
+# Despliegue (PR 5.2): servidor WSGI de producción en Azure App Service.
+gunicorn
