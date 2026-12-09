@@ -1,0 +1,2 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,alumno/intentos/[id]/responder,HTTPError('409 Client Error: Conflict for url: alumno/intentos/[id]/responder'),119,2026-12-09T18:13:31Z,2026-12-09T18:19:02Z
