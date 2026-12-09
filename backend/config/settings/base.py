@@ -16,6 +16,7 @@ from config.entorno import (
     leer_lista,
     leer_opcion,
 )
+from config.pantallas import cabeceras_de_pantallas
 from config.sesion import (
     RUTA_COOKIE_REFRESCO,
     RUTA_COOKIE_TICKET_MFA,
@@ -158,7 +159,12 @@ SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 
 # Hashes SHA-256 de los scripts y estilos en línea del build de Astro. Los
 # genera frontend/scripts/hash-csp.mjs y el middleware los lee al arrancar.
-CSP_ARCHIVO_HASHES = BASE_DIR.parent / "frontend" / "csp-hashes.json"
+# En el repositorio están en frontend/; en el paquete que se despliega en
+# Azure, junto al backend (CSP_ARCHIVO_HASHES lo indica). Si el archivo no
+# existe, la política queda sin hashes: lo seguro.
+CSP_ARCHIVO_HASHES = Path(
+    leer("CSP_ARCHIVO_HASHES", defecto=str(BASE_DIR.parent / "frontend" / "csp-hashes.json"))
+)
 
 # --- Pantallas: el build de Astro (sección 3, "Mismo origen") ---
 # WhiteNoise sirve los archivos de frontend/dist en la raíz del sitio, y la
@@ -175,6 +181,9 @@ WHITENOISE_IMMUTABLE_FILE_TEST = r"^/_astro/"
 # H-03: sin Access-Control-Allow-Origin. WhiteNoise envía "*" por omisión, y
 # NotIA es de mismo origen y sin CORS: ningún otro sitio lee sus pantallas.
 WHITENOISE_ALLOW_ALL_ORIGINS = False
+# El HTML siempre se revalida (Cache-Control: no-cache), para que después de un
+# despliegue no quede una pantalla con hashes de CSP antiguos (config/pantallas.py).
+WHITENOISE_ADD_HEADERS_FUNCTION = cabeceras_de_pantallas
 
 # --- Sesiones: JWT en cookies (sección 8.1) ---
 # Token de acceso corto y token de refresco de una jornada escolar. Al
@@ -262,6 +271,10 @@ LOGGING = {
         # registra apps/voz/azure.py, sin la llave ni el texto.
         "httpx": {"level": "WARNING"},
         "httpcore": {"level": "WARNING"},
+        # Las librerías de Azure (Blob Storage e identidad administrada) anotan
+        # en INFO cada petición con su URL y sus cabeceras, y cada intento de
+        # obtener un token. Solo se registran sus advertencias y errores.
+        "azure": {"level": "WARNING"},
     },
 }
 
