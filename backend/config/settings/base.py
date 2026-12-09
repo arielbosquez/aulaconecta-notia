@@ -16,6 +16,7 @@ from config.entorno import (
     leer_lista,
     leer_opcion,
 )
+from config.pantallas import cabeceras_de_pantallas
 from config.sesion import (
     RUTA_COOKIE_REFRESCO,
     RUTA_COOKIE_TICKET_MFA,
@@ -180,6 +181,9 @@ WHITENOISE_IMMUTABLE_FILE_TEST = r"^/_astro/"
 # H-03: sin Access-Control-Allow-Origin. WhiteNoise envía "*" por omisión, y
 # NotIA es de mismo origen y sin CORS: ningún otro sitio lee sus pantallas.
 WHITENOISE_ALLOW_ALL_ORIGINS = False
+# El HTML siempre se revalida (Cache-Control: no-cache), para que después de un
+# despliegue no quede una pantalla con hashes de CSP antiguos (config/pantallas.py).
+WHITENOISE_ADD_HEADERS_FUNCTION = cabeceras_de_pantallas
 
 # --- Sesiones: JWT en cookies (sección 8.1) ---
 # Token de acceso corto y token de refresco de una jornada escolar. Al
