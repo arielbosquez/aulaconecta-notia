@@ -196,7 +196,9 @@ Invoke-Az webapp identity assign -g $Grupo -n $WebApp -o none | Out-Null
 $idIdentidad = Invoke-Az webapp identity show -g $Grupo -n $WebApp --query principalId -o tsv
 
 # Solo HTTPS, TLS 1.2 mínimo, FTP deshabilitado, siempre activa y HTTP/2.
-Invoke-Az webapp update -g $Grupo -n $WebApp --https-only true -o none | Out-Null
+# Sin afinidad de sesión (cookies ARRAffinity, con SameSite=None): hay una sola
+# instancia y la sesión de NotIA vive en sus propias cookies.
+Invoke-Az webapp update -g $Grupo -n $WebApp --https-only true --client-affinity-enabled false -o none | Out-Null
 Invoke-Az webapp config set -g $Grupo -n $WebApp --min-tls-version 1.2 --ftps-state Disabled `
     --always-on true --http20-enabled true --remote-debugging-enabled false -o none | Out-Null
 
