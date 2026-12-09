@@ -662,7 +662,7 @@ NotIA corre en la suscripción "Azure for Students", grupo `rg-notia`, región `
 | Storage | `stnotia515e00`, contenedor `privado` | Sin acceso anónimo, sin llaves compartidas (solo Entra ID), solo HTTPS, TLS 1.2 |
 | Log Analytics | `log-notia` | Pago por uso, retención de 30 días. Recibe `AppServiceHTTPLogs`, `AppServiceConsoleLogs`, `AppServiceAppLogs`, `AppServicePlatformLogs` y `PostgreSQLLogs` |
 | Azure AI Speech | `speech-notia` | Ya existía (F0, `brazilsouth`). Su llave se copió a Key Vault |
-| Identidad administrada asignada por el usuario | `id-notia-github-despliegue` | Credencial federada solo para `repo:arielbosquez/aulaconecta-notia:environment:produccion`; rol Website Contributor solo sobre la Web App |
+| Identidad administrada asignada por el usuario | `id-notia-github-despliegue` | Credencial federada solo para `repo:arielbosquez@234710085/aulaconecta-notia@1449873100:environment:produccion` (el formato de GitHub con los ID fijos del dueño y del repositorio; el formato antiguo sin ID es rechazado con `AADSTS700213`); rol Website Contributor solo sobre la Web App |
 
 ### 18.2 Responsabilidad compartida
 
