@@ -10,8 +10,13 @@ Crea (o reutiliza) en el grupo rg-notia:
     GitHub funciona igual: OIDC con credencial federada y sin secretos;
   - una credencial federada que acepta solo los tokens OIDC de GitHub emitidos
     para el repositorio arielbosquez/aulaconecta-notia en el entorno
-    "produccion" (subject repo:<repo>:environment:produccion). Ningún otro
-    repositorio, rama ni entorno puede usarla;
+    "produccion". Ningún otro repositorio, rama ni entorno puede usarla.
+    GitHub emite el subject con los ID numéricos fijos del dueño y del
+    repositorio: repo:<dueño>@<id>/<repo>@<id>:environment:produccion. Los ID
+    se leen de la API pública de GitHub; como no cambian al renombrar, un
+    repositorio recreado con el mismo nombre no puede usar la credencial.
+    Si la credencial ya existe con otro subject (por ejemplo, el formato
+    antiguo repo:<repo>:environment:produccion), se actualiza;
   - el rol Website Contributor solo sobre la Web App: puede desplegar código,
     pero no leer Key Vault, la base de datos ni el Storage, ni cambiar roles.
 
@@ -39,11 +44,21 @@ Write-Host "  clientId $clientId, sin secretos."
 
 Write-Paso 'Credencial federada (OIDC de GitHub)'
 $nombreCredencial = "github-$Entorno"
-$sujeto = "repo:${Repositorio}:environment:$Entorno"
+# Formato del subject con ID fijos (el que GitHub presenta en el token).
+$datosRepo = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repositorio" -Headers @{ 'User-Agent' = 'notia-infra' }
+$dueno, $nombreRepo = $Repositorio -split '/', 2
+$sujeto = "repo:${dueno}@$($datosRepo.owner.id)/${nombreRepo}@$($datosRepo.id):environment:$Entorno"
+$credencial = @('-g', $Grupo, '--identity-name', $nombreIdentidad, '-n', $nombreCredencial,
+    '--issuer', 'https://token.actions.githubusercontent.com', '--subject', $sujeto,
+    '--audiences', 'api://AzureADTokenExchange', '-o', 'none')
 if (-not (Test-Az identity federated-credential show -g $Grupo --identity-name $nombreIdentidad -n $nombreCredencial)) {
-    Invoke-Az identity federated-credential create -g $Grupo --identity-name $nombreIdentidad -n $nombreCredencial `
-        --issuer 'https://token.actions.githubusercontent.com' --subject $sujeto `
-        --audiences 'api://AzureADTokenExchange' -o none | Out-Null
+    Invoke-Az identity federated-credential create @credencial | Out-Null
+} else {
+    $sujetoActual = Invoke-Az identity federated-credential show -g $Grupo --identity-name $nombreIdentidad -n $nombreCredencial --query subject -o tsv
+    if ($sujetoActual -ne $sujeto) {
+        Write-Host "  Subject anterior $sujetoActual; se actualiza."
+        Invoke-Az identity federated-credential update @credencial | Out-Null
+    }
 }
 Write-Host "  subject $sujeto"
 
