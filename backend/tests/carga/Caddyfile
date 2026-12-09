@@ -1,0 +1,16 @@
+# NotIA · Proxy TLS de la prueba de carga local (PR 5.3).
+#
+# Cumple el papel del front-end de App Service: termina HTTPS y reenvía a
+# gunicorn con X-Forwarded-For y X-Forwarded-Proto. Así Django funciona igual
+# que en Azure: SECURE_SSL_REDIRECT, cookies Secure con prefijo __Host- y
+# PROXIES_DE_CONFIANZA=1. El certificado lo genera Caddy (autofirmado).
+{
+	auto_https disable_redirects
+	skip_install_trust
+	admin off
+}
+
+https://carga-proxy {
+	tls internal
+	reverse_proxy carga-app:8000
+}
