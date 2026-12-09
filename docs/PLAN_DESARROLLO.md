@@ -60,6 +60,24 @@ Las fases 1 y 2 son las que evalúa el ramo en código, así que van primero y t
 
 Si el tiempo no alcanza, se recorta desde abajo: primero la fase 4, después la parte de alertas y resultados de la fase 3. Las fases 0, 1, 2 y 5 no se recortan.
 
+### Estado al 09-12-2026 (Entrega Sumativa 3, `v1.0.0`)
+
+| Fase | Estado | PR integrados | Qué no se hizo |
+| --- | --- | --- | --- |
+| 0 · Base del proyecto | Terminada | #2, #3 y #4 (PR 0.1 a 0.3) | — |
+| 1 · Inicio de sesión seguro | Terminada | #6 a #10 (PR 1.1 a 1.6) | — |
+| 2 · Rendir prueba | Terminada | #11 y #15 (PR 2.1 a 2.6) | — |
+| 3 · Panel docente | Reducida | #22 (PR 3.4 a 3.6) | PR 3.1 a 3.3 (API de evaluaciones, imágenes y editor): fuera de alcance. No se cumple el criterio de término: el docente no crea ni publica pruebas |
+| 4 · Panel de gestión | Fuera de alcance | — | PR 4.1 a 4.3 completos (usuarios, cursos, consentimientos, consulta de la bitácora, exportación y anonimización, y `docs/PRIVACIDAD.md`) |
+| 5 · Seguridad y despliegue | Terminada | #16 (PR 5.1 y correcciones), #23 (PR 5.2), #26 (PR 5.3) y #27 (subject OIDC); demostración: #25 bloqueado y cerrado | — |
+
+Lo que no se hizo se reemplaza con comandos de administración, sin tocar la base de datos a mano ni usar el admin de Django:
+
+- `python manage.py cargar_demo` (en Azure, `infra/cargar_demo_azure.ps1`) crea con datos ficticios el administrador, los docentes, el curso, los alumnos con su consentimiento y la evaluación publicada con sus audios.
+- `python manage.py restablecer_demo` (en Azure, `infra/restablecer_demo_azure.ps1`) cambia las contraseñas de las cuentas demo sin mostrarlas, las desbloquea y lo registra en la bitácora. Reemplaza al restablecimiento y al desbloqueo del PR 4.1 solo para las cuentas `*.demo@`.
+
+En Azure Boards, las tareas de los PR 3.1 a 3.3 quedaron como *Removed*. Las de la Fase 4 siguen abiertas: no se hicieron.
+
 ## Cómo se trabaja cada PR
 
 Cada PR es una rama corta asociada a una sola tarea de Boards. Lo trabaja con Claude Code el responsable de esa tarea en su computador, y lo revisa otro integrante. Así los tres quedan con commits y PR a su nombre, que es lo que el profe revisa en la defensa.
@@ -313,6 +331,8 @@ Rama `fase3/resultados` · Tareas: Resultados, corrección de preguntas y public
 
 Con esta fase el colegio puede administrar el sistema sin tocar la base de datos ni el admin de Django, y cumplir los derechos de los alumnos según la Ley 21.719.
 
+> **Fuera del alcance de la Sumativa 3.** Esta fase no se implementó. Mientras tanto, las cuentas, el curso y los consentimientos de la demo los crea `cargar_demo`, y `restablecer_demo` restablece las contraseñas de las cuentas demo (ver "Estado al 09-12-2026"). Los requisitos que dependen de ella quedan *Parcial* en `docs/TRAZABILIDAD.md`.
+
 ### PR 4.1 · Usuarios, cursos y consentimientos
 
 Rama `fase4/usuarios` · Tarea: Gestión de usuarios y cursos con registro de consentimiento · Responsable: Jeremías · Revisa: Javiera
@@ -389,4 +409,4 @@ Tarea: Demostrar un cambio bloqueado y uno aprobado · Responsable: Javiera
 2. Graba la pantalla o saca capturas, y cierra ese PR sin integrarlo.
 3. Muestra como contraste un PR correcto que pase todas las compuertas y se integre.
 
-Al terminar la fase, Ariel crea la versión `v1.0.0` en GitHub (**Releases** → **Draft a new release**) para marcar lo que se presentó en la Sumativa 3.
+Al terminar la fase, Ariel crea la versión `v1.0.0` en GitHub (**Releases** → **Draft a new release**) para marcar lo que se presentó en la Sumativa 3. **Hecho el 09-12-2026:** release [v1.0.0 · Entrega Sumativa 3](https://github.com/arielbosquez/aulaconecta-notia/releases/tag/v1.0.0), sobre `9b6574b`. La demostración quedó en el PR #25 (Backend y Semgrep en rojo, merge bloqueado, cerrado sin integrar) y, como contraste, en los PR #26 y #27 (4 checks en verde, integrados).
