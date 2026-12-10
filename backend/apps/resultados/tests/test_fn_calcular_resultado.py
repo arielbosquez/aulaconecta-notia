@@ -231,7 +231,15 @@ def test_el_alumno_no_ve_la_nota_hasta_que_se_publica():
     [publicado] = navegador.get("/api/alumno/resultados").json()["resultados"]
     assert publicado["nota"] == "7.0"
     assert publicado["evaluacion"]["id"] == str(intento.evaluacion_id)
-    assert set(publicado) == {"evaluacion", "nota", "porcentaje", "publicado_en"}
+    assert set(publicado) == {
+        "evaluacion",
+        "nota",
+        "porcentaje",
+        "publicado_en",
+        "revision_disponible",
+    }
+    # Con la ventana abierta y sin permiso del docente, no hay revisión (AB#76).
+    assert publicado["revision_disponible"] is False
 
 
 def test_un_alumno_no_ve_los_resultados_publicados_de_otro():
