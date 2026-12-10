@@ -30,6 +30,8 @@ from apps.evaluaciones.tests.fabricas import (
     sesion_de,
 )
 from apps.rendicion.models import EstadoIntento, Intento
+from apps.resultados.models import EstadoResultado, Resultado
+from apps.resultados.revision import revision_disponible
 
 pytestmark = pytest.mark.django_db
 
@@ -312,3 +314,27 @@ def test_el_docente_y_el_administrador_no_usan_la_revision_del_alumno(lista, rol
     usuario = lista.docente if rol == "docente" else crear_admin()
     respuesta = sesion_de(usuario).get(f"/api/alumno/evaluaciones/{lista.evaluacion.id}/revision")
     assert respuesta.status_code == 403
+
+
+# --- Cada condición, también por sí sola ----------------------------------------------------
+# La vista ya filtra por alumno y por nota publicada; ``revision_disponible``
+# lo vuelve a comprobar, para que ninguna otra llamada pueda saltárselo.
+
+
+def test_la_funcion_rechaza_un_resultado_no_publicado(lista):
+    alumno = lista.alumnos[0]
+    resultado = Resultado.objects.get(asignacion__alumno=alumno)
+    assert revision_disponible(resultado, alumno, timezone.now()) is True
+    resultado.estado = EstadoResultado.CALCULADO
+    assert revision_disponible(resultado, alumno, timezone.now()) is False
+
+
+def test_la_funcion_rechaza_un_intento_de_otro_alumno(lista):
+    primero, segundo = lista.alumnos
+    resultado = Resultado.objects.get(asignacion__alumno=primero)
+    # Un resultado que apuntara al intento de otro alumno no se revisa.
+    resultado.intento = Intento.objects.get(alumno=segundo)
+    assert revision_disponible(resultado, primero, timezone.now()) is False
+    # Ni lo revisa otro alumno a través del resultado ajeno.
+    ajeno = Resultado.objects.get(asignacion__alumno=primero)
+    assert revision_disponible(ajeno, segundo, timezone.now()) is False
