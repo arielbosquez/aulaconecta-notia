@@ -23,7 +23,7 @@
 
 <header class="encabezado">
   <a class="inicio" href={RUTAS_ALUMNO.pruebas} aria-label="NotIA, ir a mis pruebas">
-    <Marca tamano={34} />
+    <Marca tamano={34} animada />
   </a>
   <nav aria-label="Secciones">
     <a href={RUTAS_ALUMNO.pruebas} aria-current={seccion === 'pruebas' ? 'page' : undefined}>
