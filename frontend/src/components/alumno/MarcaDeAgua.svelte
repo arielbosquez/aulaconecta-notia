@@ -23,7 +23,7 @@
   let ahora = $state(new Date());
   let intervalo: ReturnType<typeof setInterval> | undefined;
 
-  const texto = $derived(`${nombre} · ${formatoHora(ahora)}`);
+  const texto = $derived(`${nombre}, ${formatoHora(ahora)}`);
   const ancho = $derived(Math.max(320, texto.length * ANCHO_POR_CARACTER + 80));
 
   onMount(() => {
