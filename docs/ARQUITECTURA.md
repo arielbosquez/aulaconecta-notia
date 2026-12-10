@@ -162,7 +162,7 @@ Todas las tablas expuestas por la API usan UUID como identificador público. Usa
 - `Matricula`: `curso`, `alumno`, `activa`. Único por (`curso`, `alumno`).
 
 **evaluaciones**
-- `Evaluacion`: `id`; `curso`; `creada_por` (docente); `titulo`; `instrucciones`; `asignatura`; `estado` (BORRADOR, PUBLICADA, CERRADA); `version` (entero); `evaluacion_origen` (FK opcional a la versión anterior); `inicio` y `fin` (ventana en que se puede rendir); `exigencia` (porcentaje, por defecto 60); `nota_minima` (1.0), `nota_maxima` (7.0); `aleatorizar_preguntas` y `aleatorizar_alternativas` (por defecto verdaderos); `publicada_en`; `creada_en`. Una evaluación publicada no se edita: se crea una nueva versión (copia en BORRADOR con `version + 1`).
+- `Evaluacion`: `id`; `curso`; `creada_por` (docente); `titulo`; `instrucciones`; `asignatura`; `estado` (BORRADOR, PUBLICADA, CERRADA); `version` (entero); `evaluacion_origen` (FK opcional a la versión anterior); `inicio` y `fin` (ventana en que se puede rendir); `exigencia` (porcentaje, por defecto 60); `nota_minima` (1.0), `nota_maxima` (7.0); `aleatorizar_preguntas` y `aleatorizar_alternativas` (por defecto verdaderos); `revision_permitida` (por defecto falso, AB#76, sección 10.2); `publicada_en`; `creada_en`. Una evaluación publicada no se edita: se crea una nueva versión (copia en BORRADOR con `version + 1`).
 - `Pregunta`: `id`; `evaluacion`; `orden`; `texto` (máx. 1.000 caracteres); `tiempo_segundos` (entre 10 y 300); `puntaje` (por defecto 1); `imagen` (opcional, ruta privada); `anulada`.
 - `Alternativa`: `id`; `pregunta`; `orden`; `texto` (máx. 300); `es_correcta`. Entre 2 y 6 por pregunta y exactamente una correcta (se valida al guardar y al publicar).
 - `AsignacionPrueba`: `evaluacion`; `alumno`; `modalidad` (NOTIA, NORMAL; por defecto NOTIA); `asignada_por`; `asignada_en`. Único por (`evaluacion`, `alumno`). **No tiene campo de motivo** (ver sección 13).
@@ -185,7 +185,7 @@ Todas las tablas expuestas por la API usan UUID como identificador público. Usa
 
 **auditoria**
 - `RegistroAuditoria` (bitácora): `id` (bigint); `ocurrido_en`; `actor` (opcional); `rol_actor`; `accion` (ver lista); `objeto_tipo`; `objeto_id`; `ip`; `user_agent` (recortado a 200 caracteres); `detalle` (JSON). Solo se inserta y se lee: el rol de base de datos de la aplicación no tiene UPDATE ni DELETE sobre esta tabla.
-- Acciones mínimas: LOGIN_OK, LOGIN_FALLIDO, CUENTA_BLOQUEADA, CUENTA_DESBLOQUEADA, MFA_OK, MFA_FALLIDO, MFA_ACTIVADO, MFA_REINICIADO, LOGOUT, PASSWORD_CAMBIADA, PASSWORD_RESTABLECIDA, ACCESO_DENEGADO, USUARIO_CREADO, USUARIO_MODIFICADO, USUARIO_DESACTIVADO, CONSENTIMIENTO_REGISTRADO, EVALUACION_CREADA, EVALUACION_PUBLICADA, EVALUACION_VERSIONADA, EVALUACION_CERRADA, MODALIDAD_ASIGNADA, INTENTO_INICIADO, INTENTO_FINALIZADO, INTENTO_REABIERTO, PREGUNTA_ANULADA, CORRECCION_MODIFICADA, NOTAS_PUBLICADAS, RESULTADO_SIN_NOTA (desde el PR 3.6), DATOS_EXPORTADOS, ALUMNO_ANONIMIZADO, DATOS_PURGADOS.
+- Acciones mínimas: LOGIN_OK, LOGIN_FALLIDO, CUENTA_BLOQUEADA, CUENTA_DESBLOQUEADA, MFA_OK, MFA_FALLIDO, MFA_ACTIVADO, MFA_REINICIADO, LOGOUT, PASSWORD_CAMBIADA, PASSWORD_RESTABLECIDA, ACCESO_DENEGADO, USUARIO_CREADO, USUARIO_MODIFICADO, USUARIO_DESACTIVADO, CONSENTIMIENTO_REGISTRADO, EVALUACION_CREADA, EVALUACION_PUBLICADA, EVALUACION_VERSIONADA, EVALUACION_CERRADA, MODALIDAD_ASIGNADA, INTENTO_INICIADO, INTENTO_FINALIZADO, INTENTO_REABIERTO, PREGUNTA_ANULADA, CORRECCION_MODIFICADA, NOTAS_PUBLICADAS, RESULTADO_SIN_NOTA (desde el PR 3.6), REVISION_PERMITIDA (AB#76), DATOS_EXPORTADOS, ALUMNO_ANONIMIZADO, DATOS_PURGADOS.
 - **Nunca** se guarda en la bitácora: contraseñas (ni fallidas), tokens, códigos 2FA, alternativas elegidas ni texto de preguntas.
 
 ---
@@ -233,7 +233,7 @@ Todas las tablas expuestas por la API usan UUID como identificador público. Usa
 }
 ```
 
-- En NOTIA, `texto` siempre es `null`. **Nunca** se envían `es_correcta`, el puntaje, el identificador interno de la pregunta ni preguntas que no sean la actual.
+- En NOTIA, `texto` siempre es `null` durante la prueba. Después, el texto y la correcta llegan solo en la revisión, con las condiciones de la sección 10.2. **Nunca** se envían `es_correcta`, el puntaje, el identificador interno de la pregunta ni preguntas que no sean la actual.
 - Usa serializadores separados para alumno y docente. Una prueba automática debe recorrer una prueba completa en NOTIA y comprobar que ninguna respuesta de la API contiene el texto de alguna pregunta ni la cadena `es_correcta`.
 - El endpoint de audio solo entrega el archivo si la `Respuesta` pertenece al alumno, está EN_CURSO y le queda tiempo. Cabeceras: `Cache-Control: no-store`, `Content-Type: audio/mpeg`, `X-Content-Type-Options: nosniff`. El de imagen funciona igual.
 
@@ -410,6 +410,13 @@ Lo que las secciones 7, 10, 11 y 12.6 dejan abierto se resolvió así en el pane
 - **CSV (sección 12.6).** `apps/resultados/exportacion.py`: separador `;`, coma decimal y UTF-8 con BOM, para abrirlo directo en una planilla con configuración de Chile. Columnas: apellidos, nombres, correo institucional, modalidad, intento, estado del resultado, puntaje, total, porcentaje y nota. Lleva el correo porque es con lo que el colegio identifica a cada alumno en sus planillas, y no lleva respuestas ni eventos. Cada celda que empieza con `=`, `+`, `-`, `@`, tabulador o retorno de carro se prefija con `'`, y el nombre del archivo es solo ASCII. La descarga queda como `DATOS_EXPORTADOS`.
 - **Carrera aceptada.** Si un alumno termina su intento justo mientras el docente corrige una pregunta, y el cálculo del alumno ocurre antes de que se confirme la corrección, ese resultado puede quedar con la clave anterior. Se corrige solo al volver a anular o corregir, o al reabrir. Bloquear todos los intentos de la evaluación en cada corrección haría esperar a todo el curso por un caso muy improbable.
 
+### 10.2 Revisión de la prueba para el alumno (AB#76)
+
+- **Opción del docente.** `Evaluacion.revision_permitida`, desactivada por defecto. Solo la cambia un docente de la evaluación con `POST docente/evaluaciones/{id}/revision` (`{permitida}`, cualquier otro campo se rechaza; otro docente recibe 404). Cada cambio queda en la bitácora como `REVISION_PERMITIDA` con `{permitida}`; repetir el mismo valor no registra nada. En la pantalla está en `/docente/resultados`, junto a "Publicar notas", como casilla "Permitir que los alumnos revisen su prueba".
+- **Condiciones, todas en el servidor** (`apps/resultados/revision.py`, `revision_disponible`): la nota del alumno en esa evaluación está publicada; la ventana cerró para todos (la hora del servidor pasó `fin` y ningún intento sigue en curso: los abandonados se cierran antes con la regla 10, y una reapertura solo se puede hacer dentro de la ventana, así que no quedan reaperturas pendientes); el docente permitió la revisión; y el intento del resultado es del mismo alumno.
+- **API del alumno.** `GET alumno/resultados` trae `revision_disponible` por nota, y la pantalla "Mis notas" muestra "Ver revisión" solo si es verdadero. `GET alumno/evaluaciones/{id}/revision` responde 404 genérico si falta cualquier condición, sin decir cuál; si la evaluación no es del alumno, además queda `ACCESO_DENEGADO`.
+- **Qué muestra** (`/alumno/revision?e=<id>`), por pregunta y en el orden en que el alumno la rindió: el texto (también en NotIA, porque la prueba ya terminó), las alternativas con la letra que vio, la que marcó o "Sin respuesta", la correcta, el resultado con palabras ("Correcta", "Incorrecta", "Sin respuesta", "Anulada") y no solo con color, el puntaje obtenido y si la pregunta fue anulada o corregida. Que fue corregida se lee de la bitácora (`CORRECCION_MODIFICADA`). El puntaje lo decide el servidor con la misma regla que `fn_calcular_resultado`. Sin `{@html}`.
+
 ---
 
 ## 11. API
@@ -437,7 +444,8 @@ Prefijo `/api/`. JSON con nombres en `snake_case`. Errores con forma `{"codigo":
 | POST `alumno/respuestas/{ref}/repeticion` | alumno | contar repetición de audio |
 | GET `alumno/respuestas/{ref}/audio` y `/imagen` | alumno | archivo de la pregunta actual |
 | POST `alumno/solicitudes` | alumno | CU-08 (tipo fijo, sin texto) |
-| GET `alumno/resultados` | alumno | notas publicadas |
+| GET `alumno/resultados` | alumno | notas publicadas, cada una con `revision_disponible` (AB#76) |
+| GET `alumno/evaluaciones/{id}/revision` | alumno | revisión de su prueba; 404 si no se cumplen las condiciones (sección 10.2) |
 | CRUD `docente/evaluaciones`, `.../preguntas`, `.../alternativas` | docente | CU-09 (solo en BORRADOR) |
 | POST `docente/preguntas/{id}/imagen` | docente | subir imagen (sección 12.4) |
 | POST `docente/evaluaciones/{id}/publicar`, `/version`, `/cerrar` | docente | CU-10 y CU-09 |
@@ -450,6 +458,7 @@ Prefijo `/api/`. JSON con nombres en `snake_case`. Errores con forma `{"codigo":
 | POST `docente/preguntas/{id}/anular` y `/corregir` | docente | CU-13 |
 | POST `docente/evaluaciones/{id}/publicar-notas` y `docente/evaluaciones/{id}/alumnos/{alumno}/sin-nota` | docente | CU-13 (sección 10.1) |
 | GET `docente/evaluaciones/{id}/resultados.csv` | docente | exportación (sección 12.6) |
+| POST `docente/evaluaciones/{id}/revision` | docente | `{permitida}`: permite o retira la revisión del alumno (sección 10.2) |
 | CRUD `admin/usuarios`, `admin/cursos`, `admin/matriculas`, `admin/curso-docentes` | admin | CU-15 |
 | POST `admin/usuarios/{id}/consentimiento`, `/desbloquear`, `/restablecer-password`, `/reiniciar-mfa`, `/desactivar` | admin | CU-15 |
 | POST `admin/usuarios/importar` | admin | carga de alumnos por CSV validado |
@@ -593,7 +602,7 @@ Lo que la sección 14.3 deja abierto se resolvió así, en `frontend/src/compone
 | RS-05 | CSRF exigido en métodos que modifican | ASVS (sesiones) | prueba sin cabecera → 403 |
 | RS-06 | 2FA TOTP obligatorio para docente y admin, secreto cifrado | ASVS (autenticación); NIST SP 800-63B | pruebas de 2FA |
 | RS-07 | Autorización por rol y por objeto en cada endpoint | ASVS (autorización); A01 | pruebas horizontales y verticales |
-| RS-08 | Texto de la pregunta y respuesta correcta nunca enviados al alumno NotIA | requisito propio; A01 / A04 | prueba de contenido de la API |
+| RS-08 | Durante la prueba el alumno nunca recibe el texto (en NotIA) ni la respuesta correcta; después, solo si las notas están publicadas, la ventana cerró y el docente permitió la revisión | requisito propio; A01 / A04 | prueba de contenido de la API y pruebas de acceso a la revisión |
 | RS-09 | Tiempo controlado solo por el servidor | requisito propio; A06 | pruebas con `time-machine` |
 | RS-10 | Validación de entradas en el servidor | ASVS (validación); A05 | pruebas de serializadores |
 | RS-11 | Imágenes validadas, reconvertidas y sin metadatos | ASVS (archivos); A05 | pruebas de 12.4 |
@@ -616,7 +625,7 @@ Lo que la sección 14.3 deja abierto se resolvió así, en `frontend/src/compone
 | T | El alumno altera el temporizador desde la consola | tiempo solo en el servidor | 09 |
 | T | Responder una pregunta cerrada o de otro alumno | validación de propiedad y estado con bloqueo de fila | 07, 09 |
 | R | Un docente niega haber cambiado una corrección | bitácora de solo inserción | 16 |
-| I | El texto de la pregunta viaja a la API y se pega en una IA | serializador del alumno sin texto y prueba automática | 08 |
+| I | El texto de la pregunta viaja a la API y se pega en una IA | serializador del alumno sin texto y prueba automática; la revisión solo con la ventana cerrada para todos | 08 |
 | I | Un alumno ve los resultados de otro (IDOR) | filtro por usuario y 404 | 07 |
 | I | Fuga de un dato de salud | no se guarda el motivo ni texto libre | 17 |
 | I | Llaves de Azure subidas a GitHub | Key Vault, `.gitignore`, gitleaks | 14 |
