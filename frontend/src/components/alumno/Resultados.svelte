@@ -1,10 +1,11 @@
 <script lang="ts">
   // /alumno/resultados/: las notas que el docente ya publicó. Un resultado
   // calculado pero no publicado no llega desde la API, así que tampoco se
-  // puede mostrar. No se muestra qué preguntas estuvieron buenas o malas.
+  // puede mostrar. Qué preguntas estuvieron buenas o malas se ve solo en la
+  // revisión, y el botón aparece solo si el servidor dice que está disponible.
   import { onMount } from 'svelte';
 
-  import { listarResultados, type ResultadoPublicado } from '../../lib/alumno';
+  import { listarResultados, RUTAS_ALUMNO, type ResultadoPublicado } from '../../lib/alumno';
   import { mensajeDe } from '../../lib/api';
   import { fechaYHora, nota, porcentaje } from '../../lib/formato';
   import { exigirSesion, type Yo } from '../../lib/sesion';
@@ -45,6 +46,11 @@
               <p class="asignatura">{resultado.evaluacion.asignatura}</p>
               <h2>{resultado.evaluacion.titulo}</h2>
               <p class="texto-suave">Publicada el {fechaYHora(resultado.publicado_en)}.</p>
+              {#if resultado.revision_disponible}
+                <a class="ver-revision" href={RUTAS_ALUMNO.revision(resultado.evaluacion.id)}>
+                  Ver revisión<span class="visualmente-oculto"> de {resultado.evaluacion.titulo}</span>
+                </a>
+              {/if}
             </div>
             <div class="calificacion">
               <span class="etiqueta">Nota</span>
@@ -118,6 +124,25 @@
 
   h2 {
     font-size: 1.375rem;
+  }
+
+  .ver-revision {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    min-height: 44px;
+    margin-top: 0.5rem;
+    padding: 0 1.25rem;
+    border-radius: var(--radio);
+    background: var(--senal);
+    color: #fff;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .ver-revision:hover {
+    background: var(--senal-oscura);
+    color: #fff;
   }
 
   .calificacion {

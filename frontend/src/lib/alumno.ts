@@ -190,6 +190,8 @@ export interface ResultadoPublicado {
   nota: string | null;
   porcentaje: string | null;
   publicado_en: string;
+  /** Lo decide el servidor: nota publicada, ventana cerrada y revisión permitida. */
+  revision_disponible: boolean;
 }
 
 export async function listarResultados(): Promise<ResultadoPublicado[]> {
@@ -199,10 +201,58 @@ export async function listarResultados(): Promise<ResultadoPublicado[]> {
   return resultados;
 }
 
+// --- Revisión de la prueba (AB#76) ------------------------------------------------------
+
+/** Cómo le fue en cada pregunta, decidido por el servidor. */
+export type ResultadoPregunta = 'CORRECTA' | 'INCORRECTA' | 'SIN_RESPUESTA' | 'ANULADA';
+
+export interface AlternativaRevisada {
+  letra: string;
+  texto: string;
+  marcada: boolean;
+  correcta: boolean;
+}
+
+export interface PreguntaRevisada {
+  numero: number;
+  texto: string;
+  anulada: boolean;
+  corregida: boolean;
+  resultado: ResultadoPregunta;
+  puntaje_obtenido: number;
+  puntaje_maximo: number;
+  alternativas: AlternativaRevisada[];
+}
+
+export interface Revision {
+  evaluacion: { id: string; titulo: string; asignatura: string };
+  nota: string | null;
+  porcentaje: string | null;
+  puntaje_obtenido: string | null;
+  puntaje_total: string | null;
+  preguntas: PreguntaRevisada[];
+}
+
+/**
+ * La revisión de la prueba. El servidor la entrega solo si se cumplen todas
+ * las condiciones; si no, responde 404 y aquí no se muestra nada.
+ */
+export function verRevision(evaluacion: string): Promise<Revision> {
+  return pedir<Revision>(`/api/alumno/evaluaciones/${encodeURIComponent(evaluacion)}/revision`);
+}
+
+export const RESULTADOS_PREGUNTA = new Map<ResultadoPregunta, string>([
+  ['CORRECTA', 'Correcta'],
+  ['INCORRECTA', 'Incorrecta'],
+  ['SIN_RESPUESTA', 'Sin respuesta'],
+  ['ANULADA', 'Anulada'],
+]);
+
 export const RUTAS_ALUMNO = {
   pruebas: '/alumno/',
   preparar: (evaluacion: string) => `/alumno/preparar/?e=${encodeURIComponent(evaluacion)}`,
   prueba: (intento: string) => `/alumno/prueba/?i=${encodeURIComponent(intento)}`,
   fin: (intento: string) => `/alumno/fin/?i=${encodeURIComponent(intento)}`,
   resultados: '/alumno/resultados/',
+  revision: (evaluacion: string) => `/alumno/revision/?e=${encodeURIComponent(evaluacion)}`,
 };
