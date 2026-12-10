@@ -59,10 +59,10 @@
               <h2>{prueba.titulo}</h2>
               <p class="detalle texto-suave">
                 {prueba.preguntas}
-                {prueba.preguntas === 1 ? 'pregunta' : 'preguntas'} ·
+                {prueba.preguntas === 1 ? 'pregunta' : 'preguntas'}.
                 {prueba.modalidad === 'NOTIA'
-                  ? 'Escuchas las preguntas'
-                  : 'Lees las preguntas en pantalla'}
+                  ? 'Escuchas las preguntas.'
+                  : 'Lees las preguntas en pantalla.'}
               </p>
               {#if prueba.estado === 'PROXIMA'}
                 <p class="detalle">Comienza el {fechaYHora(prueba.inicio)}.</p>

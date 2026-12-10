@@ -118,7 +118,7 @@ def test_ciclo_del_docente_hasta_que_el_alumno_ve_su_nota(pagina, servidor):
     expect(fila_ana).to_contain_text("Salió de la pestaña (1)")
     fila_ana.get_by_role("link", name="Ver detalle").click()
     pagina.wait_for_url(f"{servidor}/docente/intento/?i={intento_id}")
-    expect(pagina.get_by_text("Salió de la pestaña · 0:08")).to_be_visible()
+    expect(pagina.get_by_text("Salió de la pestaña (0:08)")).to_be_visible()
     pagina.get_by_role("button", name="Marcar 1 alerta como revisada").click()
     expect(pagina.get_by_text("1 alerta marcada como revisada.")).to_be_visible()
     assert EventoIntegridad.objects.get(intento_id=intento_id).revisado

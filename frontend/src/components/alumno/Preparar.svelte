@@ -163,7 +163,7 @@
         <h1>{prueba.titulo}</h1>
         <p class="texto-suave">
           {prueba.preguntas}
-          {prueba.preguntas === 1 ? 'pregunta' : 'preguntas'} · Puedes rendirla hasta el
+          {prueba.preguntas === 1 ? 'pregunta' : 'preguntas'}. Puedes rendirla hasta el
           {fechaYHora(prueba.fin)}.
         </p>
       </header>

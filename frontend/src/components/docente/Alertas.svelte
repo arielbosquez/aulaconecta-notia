@@ -58,7 +58,7 @@
               <li>
                 <strong>{nombreCompleto(aviso.alumno)}</strong>:
                 {AVISOS.get(aviso.tipo) ?? aviso.tipo}
-                <span class="texto-suave">· {fechaYHora(aviso.creado_en)}</span>
+                <span class="texto-suave">({fechaYHora(aviso.creado_en)})</span>
               </li>
             {/each}
           </ul>
