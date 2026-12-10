@@ -554,6 +554,7 @@ Prefijo `/api/`. JSON con nombres en `snake_case`. Errores con forma `{"codigo":
 - La pantalla de prueba debe ser tranquila y sin distracciones; los paneles de docente y gestión, claros y eficientes. Debe servir tanto para niños de básica como para alumnos de media.
 - Accesibilidad WCAG 2.2 AA: contraste suficiente, foco visible, navegación completa con teclado, etiquetas ARIA, anuncios con `aria-live` moderados (no cada segundo) y respeto de `prefers-reduced-motion`.
 - Pensado para escritorio (1.366 × 768 o más); no es obligatorio en celulares, pero no debe romperse.
+- **Logo y frase (AB#75, 10-12-2026).** El logo son cinco barras de un medidor de audio en un cuadrado redondeado, con la central en naranja "al aire" (`components/base/Marca.svelte`). Con la propiedad `animada`, las barras suben en secuencia al cargar y cada 7 segundos una ola suave las recorre; en el ingreso también suben las ondas del panel. Es solo CSS con `transform` y `opacity` (sin JavaScript ni atributos `style`, por la CSP) y se apaga con `prefers-reduced-motion`. La pantalla de rendición (`/alumno/prueba`) no usa `animada`: ahí el logo queda quieto (`test_el_logo_no_se_anima_en_la_pantalla_de_rendicion`). La frase del ingreso es "Tu nota, sin IA", y los textos visibles no usan el punto medio como separador.
 
 ---
 
