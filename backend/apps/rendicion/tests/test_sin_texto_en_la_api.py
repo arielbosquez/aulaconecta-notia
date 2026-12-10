@@ -209,6 +209,52 @@ def test_un_recorrido_completo_en_notia_no_entrega_el_texto_ni_la_respuesta_corr
     assert hallazgos == []
 
 
+def test_con_la_revision_permitida_durante_la_prueba_tampoco_llega_nada():
+    """RS-08 con la revisión de AB#76: permitirla no adelanta nada.
+
+    El docente la permite antes de que el alumno empiece. Mientras la ventana
+    sigue abierta (durante la prueba y después de terminarla, incluso con la
+    nota publicada), ninguna respuesta trae el texto ni la correcta, y la
+    revisión responde 404.
+    """
+    evaluacion = _preparar_evaluacion()
+    evaluacion.revision_permitida = True
+    evaluacion.save(update_fields=["revision_permitida"])
+    alumno = crear_alumno(correo="alumno.revision.demo@aulaconecta.cl")
+    asignar(evaluacion, alumno, Modalidad.NOTIA)
+    navegador = NavegadorQueAnota()
+    assert navegador.login(alumno.correo, CLAVE).status_code == 200
+    revision = f"/api/alumno/evaluaciones/{evaluacion.id}/revision"
+
+    # Antes de empezar y con la primera pregunta en curso.
+    assert navegador.get(revision).status_code == 404
+    iniciar = navegador.enviar(f"/api/alumno/evaluaciones/{evaluacion.id}/iniciar", {"voz": VOZ})
+    assert iniciar.status_code == 201
+    intento_id = iniciar.json()["intento"]
+    assert navegador.get(f"/api/alumno/intentos/{intento_id}/actual").status_code == 200
+    assert navegador.get(revision).status_code == 404
+    Intento.objects.filter(pk=intento_id).delete()
+
+    # Una prueba completa, pidiendo la revisión entre medio.
+    intento_id = _rendir_completa(navegador, evaluacion)
+    assert navegador.get(revision).status_code == 404
+    Resultado.objects.filter(intento_id=intento_id).update(
+        estado=EstadoResultado.PUBLICADO, publicado_en=timezone.now()
+    )
+    [publicado] = navegador.get("/api/alumno/resultados").json()["resultados"]
+    assert publicado["revision_disponible"] is False
+    assert navegador.get(revision).status_code == 404
+
+    hallazgos = [
+        f"{motivo} en {ruta} ({estado})"
+        for ruta, estado, contenido in navegador.anotadas
+        for motivo, forma in _formas_prohibidas(evaluacion).items()
+        if forma in contenido
+    ]
+    assert hallazgos == []
+    assert {ruta.split("/")[-1] for ruta, _, _ in navegador.anotadas} >= {"revision", "actual"}
+
+
 def test_en_modalidad_normal_solo_llega_el_texto_de_la_pregunta_en_curso():
     evaluacion = _preparar_evaluacion()
     alumno = crear_alumno(correo="alumna.normal.demo@aulaconecta.cl")

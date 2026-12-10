@@ -23,7 +23,14 @@ CLAVE = "Ferrocarril-Azul-77"
 NUEVA = "Glaciar-Naranjo-58"
 GENERICO = "Correo o contraseña incorrectos, o la cuenta está bloqueada temporalmente."
 
-PROTEGIDAS = ["/", "/cambiar-clave/", "/seguridad/2fa/", "/alumno/", "/docente/"]
+PROTEGIDAS = [
+    "/",
+    "/cambiar-clave/",
+    "/seguridad/2fa/",
+    "/alumno/",
+    "/alumno/revision/",
+    "/docente/",
+]
 
 
 def _admin():

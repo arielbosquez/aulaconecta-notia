@@ -13,15 +13,17 @@ errores de CSP ni de JavaScript. Antes de ejecutarlas: ``cd frontend; npm run bu
 
 import csv
 import io
+from datetime import timedelta
 from decimal import Decimal
 
 import pyotp
 import pytest
+from django.utils import timezone
 from playwright.sync_api import Page, expect
 
 from apps.academico.tests.ayudantes import rendir, terminar_sin_tiempo
 from apps.cuentas.mfa import guardar_secreto
-from apps.evaluaciones.models import AsignacionPrueba, Modalidad
+from apps.evaluaciones.models import AsignacionPrueba, Evaluacion, Modalidad
 from apps.evaluaciones.tests.fabricas import (
     CLAVE,
     asignar,
@@ -187,3 +189,75 @@ def test_un_alumno_no_entra_al_panel_docente(pagina, servidor):
         "fetch('/api/docente/cursos', {credentials: 'same-origin'}).then((r) => r.status)"
     )
     assert estado == 403
+
+
+# --- Revisión de la prueba (AB#76) -------------------------------------------------
+
+
+def test_el_docente_permite_la_revision_publica_y_el_alumno_la_ve(pagina, servidor):
+    docente = crear_docente(correo=CORREO_DOCENTE, nombres="Daniela", apellidos="Docente")
+    secreto = pyotp.random_base32()
+    guardar_secreto(docente, secreto)
+    docente.save(update_fields=["mfa_secreto_cifrado"])
+    evaluacion = crear_evaluacion(
+        docente=docente,
+        preguntas=3,
+        publicada=True,
+        titulo="Prueba de ciencias",
+        aleatorizar_preguntas=False,
+        aleatorizar_alternativas=False,
+    )
+    ana = crear_alumno(correo=CORREO_ALUMNA, nombres="Ana", apellidos="Alumna")
+    asignar(evaluacion, ana, Modalidad.NOTIA)
+    # Ana acierta las dos primeras y marca la B (incorrecta) en la tercera.
+    rendir(evaluacion, ana, correctas=2)
+    # La ventana ya cerró para todos.
+    Evaluacion.objects.filter(pk=evaluacion.pk).update(fin=timezone.now() - timedelta(minutes=1))
+    textos = list(evaluacion.preguntas.order_by("orden").values_list("texto", flat=True))
+
+    # 1. El docente entra con su segundo factor y abre los resultados.
+    _ingresar(pagina, servidor, CORREO_DOCENTE)
+    pagina.get_by_role("textbox", name="Código", exact=True).fill(pyotp.TOTP(secreto).now())
+    pagina.get_by_role("button", name="Verificar").click()
+    pagina.wait_for_url(f"{servidor}/docente/")
+    pagina.goto(f"{servidor}/docente/resultados/?e={evaluacion.id}")
+
+    # 2. La opción parte desactivada; la activa.
+    opcion = pagina.get_by_label("Permitir que los alumnos revisen su prueba")
+    expect(opcion).not_to_be_checked()
+    opcion.check()
+    expect(pagina.get_by_text("Los alumnos podrán revisar su prueba", exact=False)).to_be_visible()
+    expect(opcion).to_be_checked()
+    evaluacion.refresh_from_db()
+    assert evaluacion.revision_permitida is True
+
+    # 3. Publica las notas.
+    pagina.get_by_role("button", name="Publicar 1 nota").click()
+    _confirmar(pagina, "Sí, publicar")
+    expect(pagina.get_by_text("Se publicó 1 nota.")).to_be_visible()
+
+    # 4. Ana entra, ve el botón en Mis notas y abre su revisión.
+    pagina.get_by_role("button", name="Cerrar sesión").click()
+    pagina.wait_for_url(f"{servidor}/ingresar/")
+    _ingresar(pagina, servidor, CORREO_ALUMNA)
+    pagina.wait_for_url(f"{servidor}/alumno/")
+    pagina.get_by_role("link", name="Mis notas").click()
+    pagina.wait_for_url(f"{servidor}/alumno/resultados/")
+    pagina.get_by_role("link", name="Ver revisión de Prueba de ciencias").click()
+    pagina.wait_for_url(f"{servidor}/alumno/revision/?e={evaluacion.id}")
+
+    preguntas = pagina.get_by_role("list", name="Tus respuestas").locator(":scope > li")
+    expect(preguntas).to_have_count(3)
+    # El texto de cada pregunta, ahora que la prueba terminó.
+    for numero, texto in enumerate(textos):
+        expect(preguntas.nth(numero)).to_contain_text(texto)
+    # Bien o mal, con palabras.
+    expect(preguntas.nth(0)).to_contain_text("Correcta")
+    expect(preguntas.nth(0)).to_contain_text("1 de 1 punto")
+    tercera = preguntas.nth(2)
+    expect(tercera.locator(".insignia")).to_have_text("Incorrecta")
+    expect(tercera).to_contain_text("0 de 1 punto")
+    marcada = tercera.get_by_role("listitem").filter(has_text="Tu respuesta")
+    expect(marcada).to_contain_text("Opción 2 de la pregunta 3")
+    correcta = tercera.get_by_role("listitem").filter(has_text="Opción 1 de la pregunta 3")
+    expect(correcta).to_contain_text("Correcta")

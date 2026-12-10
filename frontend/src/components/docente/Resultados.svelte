@@ -19,6 +19,7 @@
     marcarSinNota,
     MODALIDADES,
     nombreCompleto,
+    permitirRevision,
     publicarNotas,
     RUTAS_DOCENTE,
     verResultados,
@@ -44,6 +45,7 @@
   let caja: HTMLDivElement | undefined = $state();
   let ocupado = $state(false);
   let descargando = $state(false);
+  let cambiandoRevision = $state(false);
   let error = $state('');
   let exito = $state('');
 
@@ -111,6 +113,27 @@
           ? `Se ${r.publicados_ahora === 1 ? 'publicó 1 nota' : `publicaron ${r.publicados_ahora} notas`}.`
           : 'No había notas nuevas por publicar.',
     });
+  }
+
+  // La revisión no cambia notas: se aplica sin confirmación y se puede deshacer.
+  async function cambiarRevision(evento: Event): Promise<void> {
+    if (!datos) return;
+    const casilla = evento.currentTarget as HTMLInputElement;
+    const permitida = casilla.checked;
+    error = '';
+    exito = '';
+    cambiandoRevision = true;
+    try {
+      datos = await permitirRevision(datos.evaluacion.id, permitida);
+      exito = permitida
+        ? 'Los alumnos podrán revisar su prueba cuando su nota esté publicada y la ventana haya cerrado.'
+        : 'Los alumnos ya no pueden revisar su prueba.';
+    } catch (fallo) {
+      casilla.checked = !permitida;
+      error = mensajeDe(fallo);
+    } finally {
+      cambiandoRevision = false;
+    }
   }
 
   function cambiarSinNota(alumno: Resultados['alumnos'][number], sinNota: boolean): void {
@@ -185,6 +208,23 @@
         <Boton variante="secundario" ocupado={descargando} onclick={exportar}>
           Descargar planilla (CSV)
         </Boton>
+      </div>
+
+      <div class="revision">
+        <label class="opcion">
+          <input
+            type="checkbox"
+            checked={datos.evaluacion.revision_permitida}
+            disabled={cambiandoRevision}
+            aria-describedby="ayuda-revision"
+            onchange={cambiarRevision}
+          />
+          <span>Permitir que los alumnos revisen su prueba</span>
+        </label>
+        <p id="ayuda-revision" class="texto-suave">
+          Cada alumno verá el texto de las preguntas, lo que marcó y la respuesta correcta, solo
+          cuando su nota esté publicada y la ventana de la prueba haya cerrado para todos.
+        </p>
       </div>
 
       {#if pendiente}
@@ -371,6 +411,35 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
+  }
+
+  .revision {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--linea);
+    border-radius: var(--radio);
+    background: var(--superficie);
+  }
+
+  .opcion {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 44px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .opcion input {
+    width: 1.375rem;
+    height: 1.375rem;
+    accent-color: var(--senal);
+  }
+
+  .revision p {
+    margin: 0;
   }
 
   .confirmacion {

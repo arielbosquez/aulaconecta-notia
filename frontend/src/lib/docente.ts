@@ -297,7 +297,12 @@ export interface PreguntaConResultados {
 }
 
 export interface Resultados {
-  evaluacion: EvaluacionDocente & { exigencia: number; nota_minima: string; nota_maxima: string };
+  evaluacion: EvaluacionDocente & {
+    exigencia: number;
+    nota_minima: string;
+    nota_maxima: string;
+    revision_permitida: boolean;
+  };
   resumen: {
     asignados: number;
     terminados: number;
@@ -344,6 +349,17 @@ export function marcarSinNota(
     `${rutaEvaluacion(evaluacion)}/alumnos/${encodeURIComponent(alumno)}/sin-nota`,
     { metodo: 'POST', cuerpo: { sin_nota: sinNota } },
   );
+}
+
+/**
+ * Permite (o deja de permitir) que los alumnos revisen su prueba. El servidor
+ * la muestra solo con la nota publicada y la ventana cerrada para todos.
+ */
+export function permitirRevision(evaluacion: string, permitida: boolean): Promise<Resultados> {
+  return pedir<Resultados>(`${rutaEvaluacion(evaluacion)}/revision`, {
+    metodo: 'POST',
+    cuerpo: { permitida },
+  });
 }
 
 export function publicarNotas(evaluacion: string): Promise<Resultados> {
