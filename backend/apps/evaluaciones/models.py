@@ -68,6 +68,10 @@ class Evaluacion(models.Model):
     nota_maxima = models.DecimalField(max_digits=2, decimal_places=1, default=Decimal("7.0"))
     aleatorizar_preguntas = models.BooleanField(default=True)
     aleatorizar_alternativas = models.BooleanField(default=True)
+    # El docente permite que cada alumno revise su prueba (texto, alternativas
+    # y correcta) después de que la ventana cerró y sus notas se publicaron.
+    # Desactivada por defecto; solo la cambia el docente de la evaluación.
+    revision_permitida = models.BooleanField("revisión permitida", default=False)
     publicada_en = models.DateTimeField(null=True, blank=True)
     creada_en = models.DateTimeField(auto_now_add=True)
 
