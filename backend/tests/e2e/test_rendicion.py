@@ -436,3 +436,63 @@ def test_mis_notas_muestra_solo_las_publicadas(pagina, servidor):
     expect(notas.first).to_contain_text("4,5")
     expect(notas.first).to_contain_text("66,7 % de logro")
     expect(pagina.get_by_text("Prueba de historia")).to_have_count(0)
+
+
+# --- Logo animado (AB#75) ----------------------------------------------------------
+
+ANIMACIONES_DEL_LOGO = """
+marca => Array.from(marca.querySelectorAll('rect.barra'))
+  .map(barra => getComputedStyle(barra).animationName)
+"""
+
+
+def _animaciones(marca) -> list[str]:
+    nombres = marca.evaluate(ANIMACIONES_DEL_LOGO)
+    assert len(nombres) == 5, "El logo debe tener sus cinco barras."
+    return nombres
+
+
+def test_el_logo_no_se_anima_en_la_pantalla_de_rendicion(pagina, servidor):
+    evaluacion = _prueba(preguntas=2)
+    _alumno(evaluacion, CORREO_NOTIA, Modalidad.NOTIA, "Alumna")
+    _ingresar(pagina, servidor, CORREO_NOTIA)
+
+    # Fuera de la prueba (mis pruebas) el logo sí se anima: así la prueba
+    # de abajo no pasa solo porque la animación no exista.
+    encabezado = pagina.locator("header .marca").first
+    expect(encabezado).to_have_class(re.compile(r"\banimada\b"))
+    assert all(nombre != "none" for nombre in _animaciones(encabezado))
+
+    pagina.get_by_role("link", name="Preparar Prueba de ciencias").click()
+    pagina.get_by_role("radio", name="Lorenzo").check()
+    pagina.get_by_role("button", name="Empezar la prueba").click()
+    pagina.wait_for_url(re.compile(r"/alumno/prueba/\?i="))
+
+    # Pantalla de entrada a la prueba ("Todo listo"): quieto.
+    entrada = pagina.locator("main.entrada .marca")
+    expect(entrada).to_have_count(1)
+    expect(entrada).not_to_have_class(re.compile(r"\banimada\b"))
+    assert _animaciones(entrada) == ["none"] * 5
+
+    # Rindiendo: el logo de la barra superior también está quieto.
+    pagina.get_by_role("button", name="Entrar a la prueba").click()
+    expect(pagina.get_by_role("heading", name="Pregunta 1 de 2")).to_be_visible()
+    marcas = pagina.locator(".marca")
+    expect(marcas).to_have_count(1)
+    expect(marcas.first).not_to_have_class(re.compile(r"\banimada\b"))
+    assert _animaciones(marcas.first) == ["none"] * 5
+
+
+def test_el_logo_no_se_mueve_si_el_sistema_pide_reducir_el_movimiento(pagina, servidor):
+    pagina.goto(f"{servidor}/ingresar/")
+    panel = pagina.locator("aside.panel .marca")
+    assert all(nombre != "none" for nombre in _animaciones(panel))
+    assert pagina.locator("aside.panel .onda").first.evaluate(
+        "e => getComputedStyle(e).animationName"
+    ) != "none"
+
+    pagina.emulate_media(reduced_motion="reduce")
+    assert _animaciones(panel) == ["none"] * 5
+    assert pagina.locator("aside.panel .onda").first.evaluate(
+        "e => getComputedStyle(e).animationName"
+    ) == "none"
