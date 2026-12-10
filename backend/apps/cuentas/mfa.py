@@ -32,7 +32,7 @@ from .models import CodigoRecuperacion, Usuario
 registro = logging.getLogger(__name__)
 
 # Nombre con que la cuenta aparece en la aplicación de autenticación.
-EMISOR = "NotIA · AulaConecta"
+EMISOR = "NotIA (AulaConecta)"
 # Códigos de 6 dígitos que cambian cada 30 segundos (los valores estándar).
 DIGITOS = 6
 INTERVALO = 30

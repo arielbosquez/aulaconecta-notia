@@ -1,4 +1,4 @@
-# NotIA · AulaConecta
+# NotIA (AulaConecta)
 
 Sistema web de evaluaciones para el colegio AulaConecta, desarrollado en el ramo Desarrollo Seguro.
 
@@ -6,18 +6,18 @@ NotIA es una prueba de alternativas en la que la pregunta solo se escucha. En pa
 
 **Producción:** <https://app-notia-515e00.azurewebsites.net> (Azure App Service, región `brazilsouth`). Se ingresa con las cuentas de demostración ficticias (`*.demo@aulaconecta.cl`).
 
-**Versión presentada:** [v1.0.0 · Entrega Sumativa 3](https://github.com/arielbosquez/aulaconecta-notia/releases/tag/v1.0.0).
+**Versión presentada:** [v1.0.0, Entrega Sumativa 3](https://github.com/arielbosquez/aulaconecta-notia/releases/tag/v1.0.0).
 
 ## Estado (09-12-2026)
 
 | Fase | Estado | Qué quedó |
 | --- | --- | --- |
-| 0 · Base del proyecto | Terminada | Estructura, base segura, CI con 4 compuertas obligatorias (PR 0.1 a 0.3) |
-| 1 · Inicio de sesión seguro | Terminada | Login, bloqueo, sesiones, 2FA TOTP, bitácora y pantallas de acceso (PR 1.1 a 1.6) |
-| 2 · Rendir prueba | Terminada | Modelos, voz, motor de rendición, API del alumno sin fugas, integridad y pantallas del alumno (PR 2.1 a 2.6) |
-| 3 · Panel docente | Reducida | Asignación de modalidad, alertas, reapertura, resultados, notas y CSV (PR 3.4 a 3.6). **Fuera de alcance:** API de evaluaciones, imágenes y editor (PR 3.1 a 3.3) |
-| 4 · Panel de gestión | Fuera de alcance | No se implementó (usuarios, cursos, consentimientos, consulta de la bitácora y privacidad, PR 4.1 a 4.3) |
-| 5 · Seguridad y despliegue | Terminada | Análisis y corrección de hallazgos (PR 5.1), despliegue con OIDC y aprobación manual (PR 5.2), prueba de carga y SLA (PR 5.3) y demostración del pipeline (PR #25 bloqueado) |
+| 0. Base del proyecto | Terminada | Estructura, base segura, CI con 4 compuertas obligatorias (PR 0.1 a 0.3) |
+| 1. Inicio de sesión seguro | Terminada | Login, bloqueo, sesiones, 2FA TOTP, bitácora y pantallas de acceso (PR 1.1 a 1.6) |
+| 2. Rendir prueba | Terminada | Modelos, voz, motor de rendición, API del alumno sin fugas, integridad y pantallas del alumno (PR 2.1 a 2.6) |
+| 3. Panel docente | Reducida | Asignación de modalidad, alertas, reapertura, resultados, notas y CSV (PR 3.4 a 3.6). **Fuera de alcance:** API de evaluaciones, imágenes y editor (PR 3.1 a 3.3) |
+| 4. Panel de gestión | Fuera de alcance | No se implementó (usuarios, cursos, consentimientos, consulta de la bitácora y privacidad, PR 4.1 a 4.3) |
+| 5. Seguridad y despliegue | Terminada | Análisis y corrección de hallazgos (PR 5.1), despliegue con OIDC y aprobación manual (PR 5.2), prueba de carga y SLA (PR 5.3) y demostración del pipeline (PR #25 bloqueado) |
 
 **Cómo se reemplaza lo que quedó fuera.** La evaluación, el curso, los docentes, los alumnos y sus consentimientos los crea `python manage.py cargar_demo`, con datos ficticios (en Azure, `infra/cargar_demo_azure.ps1`). Si nadie recuerda las contraseñas de las cuentas demo, `python manage.py restablecer_demo` las cambia sin mostrarlas, desbloquea las cuentas y lo registra en la bitácora (en Azure, `infra/restablecer_demo_azure.ps1`). Por eso, en esta versión, el docente todavía no puede crear ni publicar una prueba sin estos comandos, y RS-11 (imágenes) sigue pendiente.
 

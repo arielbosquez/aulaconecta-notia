@@ -20,14 +20,14 @@
 
 <div class="cabecera">
   <a class="volver" href={RUTAS_DOCENTE.cursos}>← Mis cursos</a>
-  <p class="curso">{evaluacion.curso.nombre} · {evaluacion.asignatura}</p>
+  <p class="curso">{evaluacion.curso.nombre}, {evaluacion.asignatura}</p>
   <h1>{evaluacion.titulo}</h1>
   <p class="ventana ventana-{evaluacion.ventana.toLowerCase()}">
     <span class="punto" aria-hidden="true"></span>
     <span>{VENTANAS.get(evaluacion.ventana) ?? evaluacion.ventana}</span>
     {#if evaluacion.ventana !== 'BORRADOR'}
       <span class="texto-suave">
-        · del {fechaYHora(evaluacion.inicio)} al {fechaYHora(evaluacion.fin)}
+        (del {fechaYHora(evaluacion.inicio)} al {fechaYHora(evaluacion.fin)})
       </span>
     {/if}
   </p>

@@ -47,7 +47,7 @@
         <section class="curso" aria-labelledby="curso-{curso.id}">
           <div class="titulo-curso">
             <h2 id="curso-{curso.id}">{curso.nombre}</h2>
-            <p class="texto-suave">{curso.anio} · {curso.asignaturas.join(', ')}</p>
+            <p class="texto-suave">{curso.anio}, {curso.asignaturas.join(', ')}</p>
           </div>
           {#if curso.evaluaciones.length === 0}
             <p class="vacio">Este curso todavía no tiene evaluaciones.</p>
@@ -61,12 +61,12 @@
                     <p class="texto-suave">
                       {VENTANAS.get(evaluacion.ventana) ?? evaluacion.ventana}
                       {#if evaluacion.ventana !== 'BORRADOR'}
-                        · cierra el {fechaYHora(evaluacion.fin)}
+                        (cierra el {fechaYHora(evaluacion.fin)})
                       {/if}
                     </p>
                     <p class="cifras-resumen">
-                      {contar(evaluacion.asignados, 'alumno asignado', 'alumnos asignados')} ·
-                      {contar(evaluacion.terminados, 'terminó', 'terminaron')} ·
+                      {contar(evaluacion.asignados, 'alumno asignado', 'alumnos asignados')},
+                      {contar(evaluacion.terminados, 'terminó', 'terminaron')},
                       {evaluacion.en_curso} en curso
                     </p>
                     {#if evaluacion.alertas_sin_revisar || evaluacion.avisos_pendientes}

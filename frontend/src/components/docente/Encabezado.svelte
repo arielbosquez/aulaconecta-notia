@@ -22,7 +22,7 @@
 
 <header class="encabezado">
   <a class="inicio" href={RUTAS_DOCENTE.cursos} aria-label="NotIA, ir a mis cursos">
-    <Marca tamano={34} />
+    <Marca tamano={34} animada />
   </a>
   <nav aria-label="Secciones">
     <a href={RUTAS_DOCENTE.cursos} aria-current={enCursos ? 'page' : undefined}>Mis cursos</a>

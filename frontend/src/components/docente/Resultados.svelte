@@ -172,7 +172,7 @@
         <div><span class="cifra cifras">{datos.resumen.publicados}</span> publicadas</div>
       </section>
       <p class="texto-suave escala">
-        Exigencia {datos.evaluacion.exigencia} % · escala de {nota(datos.evaluacion.nota_minima)} a
+        Exigencia {datos.evaluacion.exigencia} %, escala de {nota(datos.evaluacion.nota_minima)} a
         {nota(datos.evaluacion.nota_maxima)}. Las notas las calcula el servidor.
       </p>
 
@@ -279,7 +279,7 @@
               <div class="cabeza">
                 <span class="numero cifras">{pregunta.orden}</span>
                 <span class="texto-suave">
-                  {contar(pregunta.puntaje, 'punto', 'puntos')} ·
+                  {contar(pregunta.puntaje, 'punto', 'puntos')},
                   {pregunta.logro === null ? 'sin intentos terminados' : `${porcentaje(pregunta.logro)} de logro`}
                 </span>
                 {#if pregunta.anulada}<span class="marca-anulada">Anulada</span>{/if}
@@ -313,7 +313,7 @@
                 {/each}
               </ul>
               <p class="texto-suave detalle">
-                {contar(pregunta.respondidas, 'respondió', 'respondieron')} ·
+                {contar(pregunta.respondidas, 'respondió', 'respondieron')},
                 {pregunta.sin_responder} sin responder
               </p>
             </li>

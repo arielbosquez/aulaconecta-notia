@@ -91,7 +91,7 @@
   }
 
   function duracion(milisegundos: number | null): string {
-    return milisegundos === null ? '' : ` · ${minutosYSegundos(milisegundos)}`;
+    return milisegundos === null ? '' : ` (${minutosYSegundos(milisegundos)})`;
   }
 </script>
 
@@ -155,8 +155,8 @@
                 Usó {minutosYSegundos(Number(pregunta.segundos_usados) * 1000)} de
                 {minutosYSegundos(pregunta.tiempo_segundos * 1000)}
                 {#if intento.modalidad === 'NOTIA'}
-                  · escuchó de nuevo {pregunta.repeticiones_audio}
-                  {pregunta.repeticiones_audio === 1 ? 'vez' : 'veces'}
+                  (escuchó de nuevo {pregunta.repeticiones_audio}
+                  {pregunta.repeticiones_audio === 1 ? 'vez' : 'veces'})
                 {/if}
               </p>
               {#if pregunta.reabrible}
@@ -213,7 +213,7 @@
                 <span>
                   {EVENTOS.get(evento.tipo) ?? evento.tipo}{duracion(evento.duracion_ms)}
                   {#if evento.pregunta}
-                    <span class="texto-suave">· pregunta {evento.pregunta}</span>
+                    <span class="texto-suave">(pregunta {evento.pregunta})</span>
                   {/if}
                 </span>
                 {#if evento.alerta}
