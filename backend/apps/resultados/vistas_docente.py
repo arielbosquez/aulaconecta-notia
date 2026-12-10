@@ -11,6 +11,9 @@
   Solo entonces el alumno ve la suya (regla 14).
 - ``GET evaluaciones/{id}/resultados.csv``: la planilla de notas, protegida
   contra inyección de fórmulas (sección 12.6). Queda en la bitácora.
+- ``POST evaluaciones/{id}/revision``: permite (o deja de permitir) que los
+  alumnos revisen su prueba cuando la ventana cerró y su nota está publicada
+  (AB#76). Queda en la bitácora.
 
 Puntajes, porcentajes, notas y promedios los calcula el servidor (la nota,
 con ``fn_calcular_resultado``): el navegador solo los muestra.
@@ -159,6 +162,7 @@ def resultados_para_docente(evaluacion: Evaluacion, ahora) -> dict:
             "exigencia": evaluacion.exigencia,
             "nota_minima": _texto(evaluacion.nota_minima),
             "nota_maxima": _texto(evaluacion.nota_maxima),
+            "revision_permitida": evaluacion.revision_permitida,
         },
         "resumen": {
             "asignados": len(asignaciones),
@@ -430,6 +434,41 @@ class VistaPublicarNotas(VistaDocente):
         cuerpo = resultados_para_docente(evaluacion, ahora)
         cuerpo["publicados_ahora"] = publicados
         return Response(cuerpo)
+
+
+class SerializadorRevision(SerializadorEstricto):
+    permitida = serializers.BooleanField()
+
+
+class VistaPermitirRevision(VistaDocente):
+    """``POST docente/evaluaciones/{id}/revision`` con ``{permitida: bool}``.
+
+    Solo la cambia un docente de la evaluación (``evaluacion_del_docente``:
+    otro docente recibe 404). Permitirla no muestra nada por sí sola: el
+    alumno ve su revisión recién cuando, además, la ventana cerró para todos
+    y su nota está publicada (``apps/resultados/revision.py``). Cada cambio
+    queda en la bitácora; repetir el mismo valor no registra nada.
+    """
+
+    def post(self, request, evaluacion_id):
+        datos = SerializadorRevision(data=request.data)
+        datos.is_valid(raise_exception=True)
+        permitida = datos.validated_data["permitida"]
+        ahora = timezone.now()
+        evaluacion_del_docente(request, evaluacion_id)
+        with transaction.atomic():
+            evaluacion = evaluacion_del_docente(request, evaluacion_id, bloquear=True)
+            if evaluacion.revision_permitida != permitida:
+                evaluacion.revision_permitida = permitida
+                evaluacion.save(update_fields=["revision_permitida"])
+                registrar(
+                    Accion.REVISION_PERMITIDA,
+                    actor=request.user,
+                    peticion=request,
+                    objeto=evaluacion,
+                    detalle={"permitida": permitida},
+                )
+        return Response(resultados_para_docente(evaluacion, ahora))
 
 
 # --- Exportación CSV (RS-20) ---------------------------------------------------------------
