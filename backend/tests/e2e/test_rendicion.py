@@ -120,6 +120,8 @@ def _con_marca_de_agua(pagina: Page, nombre: str) -> None:
     marca = pagina.locator("[data-marca-de-agua]")
     expect(marca).to_have_count(1)
     expect(marca.locator("text").first).to_contain_text(nombre)
+    # Sin el punto medio como separador (AB#75): "Nombre Apellido, 10:32".
+    assert "·" not in (marca.locator("text").first.text_content() or "")
     assert marca.evaluate("e => getComputedStyle(e).pointerEvents") == "none"
     assert marca.evaluate("e => getComputedStyle(e).position") == "fixed"
     # Cubre toda la ventana.
@@ -440,16 +442,18 @@ def test_mis_notas_muestra_solo_las_publicadas(pagina, servidor):
 
 # --- Logo animado (AB#75) ----------------------------------------------------------
 
-ANIMACIONES_DEL_LOGO = """
-marca => Array.from(marca.querySelectorAll('rect.barra'))
-  .map(barra => getComputedStyle(barra).animationName)
-"""
+
+def _animacion(marca) -> str:
+    """Nombre de la animación de la línea de pulso del logo ("none" si está quieta)."""
+    onda = marca.locator("path.onda")
+    expect(onda).to_have_count(1)
+    return onda.evaluate("e => getComputedStyle(e).animationName")
 
 
-def _animaciones(marca) -> list[str]:
-    nombres = marca.evaluate(ANIMACIONES_DEL_LOGO)
-    assert len(nombres) == 5, "El logo debe tener sus cinco barras."
-    return nombres
+def _animaciones_del_panel(pagina) -> list[str]:
+    return pagina.locator("aside.panel .ondas > .onda").evaluate_all(
+        "barras => barras.map(b => getComputedStyle(b).animationName)"
+    )
 
 
 def test_el_logo_no_se_anima_en_la_pantalla_de_rendicion(pagina, servidor):
@@ -457,11 +461,11 @@ def test_el_logo_no_se_anima_en_la_pantalla_de_rendicion(pagina, servidor):
     _alumno(evaluacion, CORREO_NOTIA, Modalidad.NOTIA, "Alumna")
     _ingresar(pagina, servidor, CORREO_NOTIA)
 
-    # Fuera de la prueba (mis pruebas) el logo sí se anima: así la prueba
-    # de abajo no pasa solo porque la animación no exista.
+    # Fuera de la prueba (mis pruebas) la línea de pulso sí se dibuja: así
+    # la prueba de abajo no pasa solo porque la animación no exista.
     encabezado = pagina.locator("header .marca").first
     expect(encabezado).to_have_class(re.compile(r"\banimada\b"))
-    assert all(nombre != "none" for nombre in _animaciones(encabezado))
+    assert _animacion(encabezado) != "none"
 
     pagina.get_by_role("link", name="Preparar Prueba de ciencias").click()
     pagina.get_by_role("radio", name="Lorenzo").check()
@@ -472,27 +476,58 @@ def test_el_logo_no_se_anima_en_la_pantalla_de_rendicion(pagina, servidor):
     entrada = pagina.locator("main.entrada .marca")
     expect(entrada).to_have_count(1)
     expect(entrada).not_to_have_class(re.compile(r"\banimada\b"))
-    assert _animaciones(entrada) == ["none"] * 5
+    assert _animacion(entrada) == "none"
 
-    # Rindiendo: el logo de la barra superior también está quieto.
+    # Rindiendo: el logo de la barra superior también está quieto, y no hay
+    # ningún logo animado ni barras del ecualizador en la pantalla.
     pagina.get_by_role("button", name="Entrar a la prueba").click()
     expect(pagina.get_by_role("heading", name="Pregunta 1 de 2")).to_be_visible()
     marcas = pagina.locator(".marca")
     expect(marcas).to_have_count(1)
     expect(marcas.first).not_to_have_class(re.compile(r"\banimada\b"))
-    assert _animaciones(marcas.first) == ["none"] * 5
+    assert _animacion(marcas.first) == "none"
+    expect(pagina.locator(".animada")).to_have_count(0)
+    expect(pagina.locator("aside.panel")).to_have_count(0)
+
+    # La prueba sigue sincronizando con el servidor (reloj y eventos): se sale
+    # de la página para que ninguna petición quede en vuelo al vaciar la base.
+    pagina.goto("about:blank")
+    pagina.wait_for_timeout(1_000)
 
 
 def test_el_logo_no_se_mueve_si_el_sistema_pide_reducir_el_movimiento(pagina, servidor):
     pagina.goto(f"{servidor}/ingresar/")
+    # El formulario ya cargó (y con él, sus peticiones a la API).
+    expect(pagina.get_by_role("button", name="Ingresar")).to_be_visible()
     panel = pagina.locator("aside.panel .marca")
-    assert all(nombre != "none" for nombre in _animaciones(panel))
-    assert pagina.locator("aside.panel .onda").first.evaluate(
-        "e => getComputedStyle(e).animationName"
-    ) != "none"
+    assert _animacion(panel) != "none"
+    animaciones = _animaciones_del_panel(pagina)
+    assert len(animaciones) == 22 and "none" not in animaciones
 
     pagina.emulate_media(reduced_motion="reduce")
-    assert _animaciones(panel) == ["none"] * 5
-    assert pagina.locator("aside.panel .onda").first.evaluate(
-        "e => getComputedStyle(e).animationName"
-    ) == "none"
+    assert _animacion(panel) == "none"
+    assert set(_animaciones_del_panel(pagina)) == {"none"}
+
+
+def test_las_barras_del_panel_se_mueven_y_la_naranja_sigue_siendo_la_mas_alta(pagina, servidor):
+    pagina.goto(f"{servidor}/ingresar/")
+    # El formulario ya cargó (y con él, sus peticiones a la API).
+    expect(pagina.get_by_role("button", name="Ingresar")).to_be_visible()
+    alturas = """
+    () => Array.from(document.querySelectorAll('aside.panel .ondas > .onda')).map(b => ({
+      acento: b.classList.contains('acento'),
+      alto: b.getBoundingClientRect().height,
+    }))
+    """
+    muestras = []
+    for _ in range(6):
+        muestras.append(pagina.evaluate(alturas))
+        pagina.wait_for_timeout(350)
+    for barras in muestras:
+        naranja = [b["alto"] for b in barras if b["acento"]]
+        resto = [b["alto"] for b in barras if not b["acento"]]
+        assert len(naranja) == 1 and len(resto) == 21
+        assert naranja[0] > max(resto)
+    # Se mueven: la altura de cada barra cambia entre una muestra y otra.
+    for indice in range(22):
+        assert len({round(barras[indice]["alto"], 1) for barras in muestras}) > 1

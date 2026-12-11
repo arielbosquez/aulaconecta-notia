@@ -68,70 +68,66 @@ const acento = 10;
     background: var(--al-aire);
   }
 
-  /* Las ondas suben en secuencia al cargar, de izquierda a derecha, y la
-     naranja "al aire" se enciende cada tanto. Solo transform y opacity, sin
-     JavaScript; sin movimiento si el sistema pide reducirlo. */
+  /* Ecualizador: una onda suave recorre las barras de izquierda a derecha en
+     un ciclo continuo de 3,6 s. Cada barra cambia de altura con scaleY desde
+     abajo; el retraso escalonado (negativo, para que ya esté en movimiento al
+     cargar) arma la onda. La naranja sigue el mismo ritmo en un rango más
+     alto, así nunca deja de ser la más alta: las demás llegan como máximo al
+     88 % de su altura (la mayor es el 90 % del panel, es decir 79 %) y la
+     naranja nunca baja del 86 % (86 % del panel). Solo CSS con transform,
+     sin JavaScript ni estilos en línea; sin movimiento si el sistema pide
+     reducirlo. */
   .onda {
     transform-origin: bottom;
-    animation: crecer 560ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+    animation: ecualizador 3.6s ease-in-out infinite;
   }
 
   .onda.acento {
-    animation:
-      crecer 560ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both,
-      senal 6s ease-in-out 2.4s infinite;
+    animation-name: ecualizador-acento;
   }
 
-  .onda:nth-child(2) { animation-delay: 40ms; }
-  .onda:nth-child(3) { animation-delay: 80ms; }
-  .onda:nth-child(4) { animation-delay: 120ms; }
-  .onda:nth-child(5) { animation-delay: 160ms; }
-  .onda:nth-child(6) { animation-delay: 200ms; }
-  .onda:nth-child(7) { animation-delay: 240ms; }
-  .onda:nth-child(8) { animation-delay: 280ms; }
-  .onda:nth-child(9) { animation-delay: 320ms; }
-  .onda:nth-child(10) { animation-delay: 360ms; }
-  .onda:nth-child(11) { animation-delay: 400ms, 2400ms; }
-  .onda:nth-child(12) { animation-delay: 440ms; }
-  .onda:nth-child(13) { animation-delay: 480ms; }
-  .onda:nth-child(14) { animation-delay: 520ms; }
-  .onda:nth-child(15) { animation-delay: 560ms; }
-  .onda:nth-child(16) { animation-delay: 600ms; }
-  .onda:nth-child(17) { animation-delay: 640ms; }
-  .onda:nth-child(18) { animation-delay: 680ms; }
-  .onda:nth-child(19) { animation-delay: 720ms; }
-  .onda:nth-child(20) { animation-delay: 760ms; }
-  .onda:nth-child(21) { animation-delay: 800ms; }
-  .onda:nth-child(22) { animation-delay: 840ms; }
+  .onda:nth-child(1) { animation-delay: -3.6s; }
+  .onda:nth-child(2) { animation-delay: -3.436s; }
+  .onda:nth-child(3) { animation-delay: -3.273s; }
+  .onda:nth-child(4) { animation-delay: -3.109s; }
+  .onda:nth-child(5) { animation-delay: -2.945s; }
+  .onda:nth-child(6) { animation-delay: -2.782s; }
+  .onda:nth-child(7) { animation-delay: -2.618s; }
+  .onda:nth-child(8) { animation-delay: -2.455s; }
+  .onda:nth-child(9) { animation-delay: -2.291s; }
+  .onda:nth-child(10) { animation-delay: -2.127s; }
+  .onda:nth-child(11) { animation-delay: -1.964s; }
+  .onda:nth-child(12) { animation-delay: -1.8s; }
+  .onda:nth-child(13) { animation-delay: -1.636s; }
+  .onda:nth-child(14) { animation-delay: -1.473s; }
+  .onda:nth-child(15) { animation-delay: -1.309s; }
+  .onda:nth-child(16) { animation-delay: -1.145s; }
+  .onda:nth-child(17) { animation-delay: -0.982s; }
+  .onda:nth-child(18) { animation-delay: -0.818s; }
+  .onda:nth-child(19) { animation-delay: -0.655s; }
+  .onda:nth-child(20) { animation-delay: -0.491s; }
+  .onda:nth-child(21) { animation-delay: -0.327s; }
+  .onda:nth-child(22) { animation-delay: -0.164s; }
 
-  @keyframes crecer {
-    from {
-      opacity: 0;
-      transform: scaleY(0.08);
-    }
-
-    to {
-      opacity: 1;
-      transform: scaleY(1);
-    }
-  }
-
-  @keyframes senal {
+  @keyframes ecualizador {
     0%,
-    80%,
     100% {
-      opacity: 1;
+      transform: scaleY(0.45);
+    }
+
+    50% {
+      transform: scaleY(0.88);
+    }
+  }
+
+  @keyframes ecualizador-acento {
+    0%,
+    100% {
+      transform: scaleY(0.86);
+    }
+
+    50% {
       transform: scaleY(1);
-    }
-
-    86% {
-      opacity: 0.65;
-      transform: scaleY(0.6);
-    }
-
-    93% {
-      opacity: 1;
-      transform: scaleY(1.12);
     }
   }
 
